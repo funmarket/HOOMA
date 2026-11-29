@@ -491,7 +491,7 @@ A route may truthfully show coming-soon/unavailable state until its real vertica
 
 ## 12. Configuration and deployment
 
-Vercel hosts the canonical Web and Telegram frontend and the Express API. Supabase Postgres holds application tables in the private `hooma` schema. Supabase Storage is the managed object store. API requests use the pooled runtime connection. Prisma release operations use the direct or session connection. The runtime Redis and worker requirements are documented in `README.md`.
+Vercel hosts the canonical Web and Telegram frontend and the Express API. Supabase Postgres holds application tables in the private `hooma` schema. Supabase Storage is the managed object store. API requests use a pooled connection with a role limited to application data in the `hooma` schema. Prisma release operations use a separate migration credential and the direct or session connection. A protected Vercel preview can report connection readiness during setup while Redis-backed routes remain unavailable until the shared Redis store is connected. The runtime Redis and worker requirements are documented in `README.md`.
 
 ### Canonical runtime/API authority
 

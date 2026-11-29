@@ -156,7 +156,9 @@ function objectStorageReadinessProbe(
 
 export function createContainer(config: ApiConfig, overrides: ContainerOverrides = {}) {
   const database = getDatabaseClient();
-  const redis = new RedisClient(config.REDIS_URL ?? "redis://localhost:6379");
+  const redis = new RedisClient(
+    config.REDIS_URL ?? (config.VERCEL_ENV === "preview" ? undefined : "redis://localhost:6379"),
+  );
   const apiRateLimiter = new RedisApiRateLimiter(redis, {
     keyPrefix: "hooma:api-rate-limit:v1",
     limit: config.API_RATE_LIMIT_MAX_REQUESTS,

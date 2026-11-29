@@ -30,6 +30,7 @@ const objectStorageEnvironmentShape = {
 const apiEnvironmentSchema = z
   .object({
     NODE_ENV: nodeEnvironmentSchema.default("development"),
+    VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
     PORT: portSchema.optional(),
     API_PORT: portSchema.default(3000),
     DATABASE_URL: z.string().min(1),
@@ -62,14 +63,15 @@ const apiEnvironmentSchema = z
     ...objectStorageShape,
   })
   .superRefine((value, context) => {
-    if (value.NODE_ENV === "production" && !value.TELEGRAM_BOT_TOKEN) {
+    const isPublicRelease = value.NODE_ENV === "production" && value.VERCEL_ENV !== "preview";
+    if (isPublicRelease && !value.TELEGRAM_BOT_TOKEN) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["TELEGRAM_BOT_TOKEN"],
         message: "TELEGRAM_BOT_TOKEN is required in production",
       });
     }
-    if (value.NODE_ENV === "production" && !value.REDIS_URL) {
+    if (isPublicRelease && !value.REDIS_URL) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["REDIS_URL"],
@@ -97,19 +99,27 @@ const apiEnvironmentSchema = z
         message: "TELEGRAM_CONFIGURE_MENU requires TELEGRAM_BOT_TOKEN",
       });
     }
-    validateCompleteObjectStorageConfig(value, context);
+    validateCompleteObjectStorageConfig(value, context, isPublicRelease);
   });
 
 const objectStorageEnvironmentSchema = z
   .object(objectStorageEnvironmentShape)
   .superRefine((value, context) => {
-    validateCompleteObjectStorageConfig(value, context);
+    validateCompleteObjectStorageConfig(value, context, value.NODE_ENV === "production");
   });
 
 export type ApiConfig = z.infer<typeof apiEnvironmentSchema>;
 export type ObjectStorageConfig = z.infer<typeof objectStorageEnvironmentSchema>;
 
 export function loadApiConfig(environment: NodeJS.ProcessEnv = process.env): ApiConfig {
+  if (environment.VERCEL_ENV === "preview" && environment.VERCEL_URL) {
+    const webOrigin = environment.WEB_ORIGIN ?? `https://${environment.VERCEL_URL}`;
+    return apiEnvironmentSchema.parse({
+      ...environment,
+      WEB_ORIGIN: webOrigin,
+      TELEGRAM_ORIGIN: environment.TELEGRAM_ORIGIN ?? webOrigin,
+    });
+  }
   return apiEnvironmentSchema.parse(environment);
 }
 
@@ -122,6 +132,7 @@ export function loadObjectStorageConfig(
 function validateCompleteObjectStorageConfig(
   value: ObjectStorageConfig | ApiConfig,
   context: z.RefinementCtx,
+  storageRequired: boolean,
 ): void {
   const storageValues = [
     value.OBJECT_STORAGE_ENDPOINT,
@@ -138,7 +149,7 @@ function validateCompleteObjectStorageConfig(
       message: "MEDIA_STORAGE_SCOPE is required when object storage is configured",
     });
   }
-  if (value.NODE_ENV === "production" && configured === 0) {
+  if (storageRequired && configured === 0) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["OBJECT_STORAGE_ENDPOINT"],

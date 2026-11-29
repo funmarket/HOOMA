@@ -4,11 +4,11 @@ This is `funmarket/HOOMA`. The Web and Telegram application, API, domain package
 
 ## Fresh Supabase and Vercel setup
 
-- Use the Hooma Supabase project `eimuunbntwjvtnbgcwea`. Use `schema=hooma` on both Postgres URLs to keep application tables outside the default exposed `public` schema. `DATABASE_URL` is for app traffic. `DIRECT_DATABASE_URL` uses a direct or session-mode connection for Prisma deploys.
+- Use the Hooma Supabase project `eimuunbntwjvtnbgcwea`. Use `schema=hooma` on both Postgres URLs to keep application tables outside the default exposed `public` schema. `DATABASE_URL` is a TLS transaction-pooler connection for a runtime role with table access in that schema. `DIRECT_DATABASE_URL` uses a separate migration credential and a direct or session-mode connection for Prisma deploys.
 - Run `npm run db:migrate:deploy` as a release operation against the empty database. Keep connection strings in the environment that runs the migration. The Vercel build compiles the app and generates Prisma Client.
-- Vercel builds `apps/web/dist` and routes `/api/*` and `/health/*` to the Express function. Set `WEB_ORIGIN` and `TELEGRAM_ORIGIN` to the same HTTPS origin. Keep `TELEGRAM_CONFIGURE_MENU` off in Vercel and configure the bot menu separately.
+- Vercel builds `apps/web/dist` and routes `/api/*` and `/health/*` to the Express function. Set `WEB_ORIGIN` and `TELEGRAM_ORIGIN` to the same HTTPS origin for production. Protected previews default to their Vercel deployment URL. Keep `TELEGRAM_CONFIGURE_MENU` off in Vercel and configure the bot menu separately.
 - The reference media adapter needs a private Supabase Storage bucket and the full `OBJECT_STORAGE_*` settings. Use the matching `MEDIA_STORAGE_SCOPE` for the environment.
-- The API still needs a reachable TLS Redis-compatible `REDIS_URL` for shared rate limiting and transient Whistle bodies. The reference worker remains a separate process while hosted scheduling is prepared. Verify both dependencies before release.
+- The API needs a reachable TLS Redis-compatible `REDIS_URL` for shared rate limiting and transient Whistle bodies. A protected preview can report PostgreSQL readiness before Redis, media, and Telegram are configured. Requests guarded by Redis stay unavailable until it is connected. The reference worker remains a separate process while hosted scheduling is prepared. Verify Redis and recurring jobs before release.
 - Launch the owner's Telegram account before running the existing `admin:grant` command with `PLATFORM_ADMIN_BOOTSTRAP_TELEGRAM_USER_ID` and the owner's user ID. Vercel function startup does not grant platform roles.
 - Run fresh account and Telegram tests against a protected Vercel preview. Promote only after its readiness endpoint and the launch workflows pass.
 

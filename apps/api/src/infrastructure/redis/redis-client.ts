@@ -79,16 +79,16 @@ function unavailableError(): RedisClientError {
 }
 
 export class RedisClient {
-  private readonly url: URL;
+  private readonly url: URL | null;
   private socket: net.Socket | null = null;
   private responseBuffer = Buffer.alloc(0);
   private readonly pending: PendingCommand[] = [];
   private ready = false;
   private readyPromise: Promise<void> | null = null;
 
-  constructor(redisUrl: string) {
-    this.url = new URL(redisUrl);
-    if (this.url.protocol !== "redis:" && this.url.protocol !== "rediss:") {
+  constructor(redisUrl?: string) {
+    this.url = redisUrl === undefined ? null : new URL(redisUrl);
+    if (this.url && this.url.protocol !== "redis:" && this.url.protocol !== "rediss:") {
       throw new RedisClientError("CONFIG", "Redis client requires a redis:// or rediss:// URL");
     }
   }
@@ -124,24 +124,27 @@ export class RedisClient {
     }
     if (this.readyPromise) return this.readyPromise;
 
-    this.readyPromise = this.openAndInitialize().finally(() => {
+    if (!this.url) {
+      return Promise.reject(new RedisClientError("CONFIG", "Redis is not configured"));
+    }
+    this.readyPromise = this.openAndInitialize(this.url).finally(() => {
       this.readyPromise = null;
     });
     return this.readyPromise;
   }
 
-  private async openAndInitialize(): Promise<void> {
-    await this.openSocket();
+  private async openAndInitialize(url: URL): Promise<void> {
+    await this.openSocket(url);
 
-    const password = decodeURIComponent(this.url.password);
+    const password = decodeURIComponent(url.password);
     if (password) {
-      const username = decodeURIComponent(this.url.username);
+      const username = decodeURIComponent(url.username);
       const auth = username ? ["AUTH", username, password] : ["AUTH", password];
       const result = await this.sendConnected(auth);
       if (result !== "OK") throw unavailableError();
     }
 
-    const database = this.url.pathname.replace(/^\//, "");
+    const database = url.pathname.replace(/^\//, "");
     if (database && database !== "0") {
       const result = await this.sendConnected(["SELECT", database]);
       if (result !== "OK") throw unavailableError();
@@ -150,14 +153,14 @@ export class RedisClient {
     this.ready = true;
   }
 
-  private openSocket(): Promise<void> {
-    const port = Number(this.url.port || 6379);
+  private openSocket(url: URL): Promise<void> {
+    const port = Number(url.port || 6379);
     if (!Number.isInteger(port) || port <= 0 || port > 65_535) {
       return Promise.reject(new RedisClientError("CONFIG", "Redis URL contains an invalid port"));
     }
 
-    const host = this.url.hostname;
-    const secure = this.url.protocol === "rediss:";
+    const host = url.hostname;
+    const secure = url.protocol === "rediss:";
     const socket = secure
       ? tls.connect({ host, port, servername: host })
       : net.createConnection({ host, port });
