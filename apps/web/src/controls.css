@@ -36,11 +36,11 @@
   min-height: var(--hooma-ui-control-min-height);
   min-width: var(--hooma-ui-touch-target);
   max-width: 100%;
-  border: 1.5px solid var(--control-contour);
+  border: 1px solid var(--control-contour);
   border-radius: var(--hooma-ui-pill);
   background: var(--control-rest);
   color: var(--control-ink);
-  box-shadow: 0 3px 0 var(--control-lip);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--control-lip) 65%, transparent);
   font: 600 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
   letter-spacing: normal;
   text-transform: none;
@@ -149,12 +149,10 @@
     a.play-player-publish,
     a.play-player-card__action--invite,
     .place-detail-actions > a,
-    [data-hooma-action],
-    [data-hooma-segments] > a,
-    [role="tablist"] > a
+    [data-hooma-action]
   ):active:not(:disabled, [aria-disabled="true"]) {
-  translate: 0 2px;
-  box-shadow: 0 1px 0 var(--control-lip, transparent);
+  translate: 0 1px;
+  box-shadow: none;
 }
 
 #root :where(button, a, input, select, textarea, [role="combobox"]):focus-visible {
@@ -176,6 +174,7 @@
 #root :where(.hooma-notification-trigger, .hooma-profile-trigger, .hooma-topbar__actions button) {
   min-inline-size: var(--hooma-ui-touch-target);
   min-block-size: var(--hooma-ui-touch-target);
+  border-radius: var(--hooma-ui-radius-control);
   padding-inline: 8px;
 }
 
@@ -235,12 +234,19 @@
     .gamer-hub-tabs,
     [data-hooma-segments]
   ) {
-  border: 1px solid var(--hooma-ui-outline);
-  border-radius: var(--hooma-ui-pill);
-  background: var(--hooma-ui-subtle);
+  display: grid;
+  grid-template: auto / none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  min-inline-size: 0;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
-  padding: 4px;
-  gap: 4px;
+  overflow: visible;
 }
 
 #root
@@ -255,19 +261,27 @@
     .gamer-hub-tabs > *,
     [data-hooma-segments] > *
   ):where(button, a, [role="tab"]) {
-  --control-contour: transparent;
-  --control-lip: transparent;
+  --control-contour: var(--hooma-ui-outline);
   --control-ink: var(--hooma-ui-tab-muted);
-  --control-rest: transparent;
-  min-height: var(--hooma-ui-control-min-height);
-  border: 1.5px solid var(--control-contour);
-  border-radius: var(--hooma-ui-pill);
+  --control-rest: var(--hooma-ui-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 5px 4px;
+  border: 1px solid var(--control-contour);
+  border-radius: 10px;
   color: var(--control-ink);
   background: var(--control-rest);
-  box-shadow: 0 2px 0 var(--control-lip);
-  font: 600 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+  box-shadow: none;
+  font: 600 var(--hooma-ui-meta) / 1.25 var(--font-ui);
   letter-spacing: normal;
+  text-align: center;
   text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 #root
@@ -289,7 +303,6 @@
     [aria-pressed="true"]
   ) {
   --control-contour: var(--hooma-ui-accent);
-  --control-lip: var(--hooma-ui-accent-lip);
   --control-ink: var(--hooma-ui-accent-text);
   --control-rest: var(--hooma-ui-surface-raised);
 }
@@ -392,7 +405,7 @@
 
 #root .hooma-privacy-choice label:has(input:checked) {
   border-color: var(--hooma-ui-accent);
-  box-shadow: 0 3px 0 var(--hooma-ui-accent-lip);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hooma-ui-accent-lip) 65%, transparent);
 }
 
 #root .hooma-privacy-choice input {
@@ -565,11 +578,11 @@
 #root :where(input[type="file"])::file-selector-button {
   margin-inline-end: 8px;
   padding: 5px 12px;
-  border: 1.5px solid var(--hooma-ui-control-outline);
+  border: 1px solid var(--hooma-ui-control-outline);
   border-radius: var(--hooma-ui-pill);
   background: var(--hooma-ui-surface);
   color: var(--hooma-ui-text);
-  box-shadow: 0 3px 0 var(--hooma-ui-control-lip);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--hooma-ui-control-lip) 65%, transparent);
   font: inherit;
   cursor: pointer;
 }

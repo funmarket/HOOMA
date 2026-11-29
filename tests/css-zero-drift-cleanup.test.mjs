@@ -61,7 +61,7 @@ test("legacy eyebrow presentation is consolidated without changing its final non
 test("explicit dark inherits the identical root app palette instead of redeclaring it", async () => {
   const theme = await readFile(themeStyles, "utf8");
 
-  assert.match(theme, /--hooma-ui-bg:\s*#131314/);
+  assert.match(theme, /--hooma-ui-bg:\s*#000000/);
   assert.match(theme, /--hooma-ui-surface-raised:\s*#282a2c/);
   assert.match(theme, /--hooma-ui-text:\s*#e3e3e3/);
   assert.match(theme, /--app-gold:\s*#e8c36a/);

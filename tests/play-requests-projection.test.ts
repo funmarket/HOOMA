@@ -14,7 +14,6 @@ test("Play exposes canonical Requests without owning Request persistence", async
     "apps/api/src/modules/help-taxonomy/application/help-taxonomy.service.ts",
     "utf8",
   );
-  const playCss = await readFile("packages/frontend/src/events/play.css", "utf8");
 
   assert.match(playPage, /type PlayView = "games" \| "players" \| "requests" \| "mine"/);
   assert.match(playPage, />\s*Requests\s*</);
@@ -43,11 +42,5 @@ test("Play exposes canonical Requests without owning Request persistence", async
   assert.match(
     createPage,
     /const returnHref =[\s\S]*taxonomySurface === "PLAY"[\s\S]*\? "\/play"[\s\S]*taxonomySurface === "ATHLETES"[\s\S]*\? "\/athletes\?tab=requests"[\s\S]*: "\/requests"/,
-  );
-
-  assert.match(playCss, /\.play-view-tabs--four/);
-  assert.match(
-    playCss,
-    /@media \(max-width: 620px\)[\s\S]*\.play-view-tabs--four[\s\S]*repeat\(2,/,
   );
 });

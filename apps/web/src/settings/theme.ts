@@ -26,7 +26,7 @@ export function applyWebAppearanceMode(mode: WebAppearanceMode): void {
   if (typeof document.querySelector === "function") {
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", resolved === "light" ? "#f8fafc" : "#131314");
+      ?.setAttribute("content", resolved === "light" ? "#f8fafc" : "#000000");
   }
 }
 

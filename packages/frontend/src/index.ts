@@ -17,7 +17,6 @@ import "./forms/hooma-form.css";
 import "./game-location/game-location.css";
 import "./gear-up/gear-up.css";
 import "./places/places.css";
-import "./places/place-source-tabs.css";
 import "./pitch/pitch.css";
 import "./pitch/pitch-detail.css";
 import "./requests/requests.css";

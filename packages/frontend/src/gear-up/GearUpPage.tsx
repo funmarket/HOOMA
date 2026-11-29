@@ -128,7 +128,12 @@ export function GearUpPage() {
       </div>
 
       <div className="hooma-lane--nav">
-        <div className="gear-up-discovery-mode" role="group" aria-label="Gear Up discovery mode">
+        <div
+          className="gear-up-discovery-mode"
+          data-hooma-segments
+          role="group"
+          aria-label="Gear Up discovery mode"
+        >
           <button
             type="button"
             className={`gear-up-discovery-mode__option${mode === "stores" ? " is-active" : ""}`}

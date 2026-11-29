@@ -34,7 +34,8 @@ test("Pitch discovery body uses the approved HOOMA body shell without fake futur
   assert.doesNotMatch(page, /Find your pitch|Book football pitches near you/);
   assert.doesNotMatch(page, /Field format|Surface|Date & time/);
   assert.equal(css.includes(".page-banner--pitch"), false);
-  assert.match(css, /\.pitch-source-tabs/);
+  assert.match(page, /className="pitch-source-tabs" role="tablist"/);
+  assert.doesNotMatch(css, /\.pitch-source-tabs\s*\{/);
 });
 
 test("Pitch add flow exposes provenance choice and the required owner-review notice", () => {

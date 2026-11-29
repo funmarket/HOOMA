@@ -15,7 +15,7 @@ test("System and explicit Dark inherit one palette", async () => {
 
   assert.match(runtime, /dataset\.appearance = mode/);
   assert.match(html, /document\.documentElement\.dataset\.appearance = mode/);
-  assert.match(css, /:root\s*\{[\s\S]*--hooma-ui-bg:\s*#131314/);
+  assert.match(css, /:root\s*\{[\s\S]*--hooma-ui-bg:\s*#000000/);
   assert.doesNotMatch(css, /:root\[data-appearance="system"\]/);
   assert.doesNotMatch(css, /:root\[data-appearance="dark"\]/);
 });
@@ -26,9 +26,9 @@ test("System dark uses the same charcoal canvas before and after app startup", a
     readFile(themeRuntime, "utf8"),
     readFile(indexHtml, "utf8"),
   ]);
-  assert.match(css, /--hooma-ui-bg:\s*#131314/);
-  assert.match(runtime, /resolved === "light" \? "#f8fafc" : "#131314"/);
-  assert.match(html, /<meta name="theme-color" content="#131314"/);
+  assert.match(css, /--hooma-ui-bg:\s*#000000/);
+  assert.match(runtime, /resolved === "light" \? "#f8fafc" : "#000000"/);
+  assert.match(html, /<meta name="theme-color" content="#000000"/);
 });
 
 test("canonical typography scale matches the approved readable sizes", async () => {

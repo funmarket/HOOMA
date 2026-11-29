@@ -261,9 +261,9 @@ Requirements include:
 
 The product-owner-approved app-wide visual foundation is canonical here. New or repaired surfaces should consume shared tokens that implement these rules instead of inventing page-local systems:
 
-- Dark is the default. It uses a `#131314` canvas, `#1e1f20` surfaces, `#282a2c` raised surfaces, `#333537` hairlines, and `#e3e3e3` / `#9aa0a6` text. Light uses a `#f8fafc` canvas, `#ffffff` surfaces, `#f1f5f9` tracks, `#cbd5e1` hairlines, and `#0f172a` / `#475569` text.
+- Dark is the default. It uses a `#000000` canvas, `#1e1f20` surfaces, `#282a2c` raised surfaces, `#333537` hairlines, and `#e3e3e3` / `#9aa0a6` text. Light uses a `#f8fafc` canvas, `#ffffff` surfaces, `#f1f5f9` tracks, `#cbd5e1` hairlines, and `#0f172a` / `#475569` text.
 - Volt Lime owns interactive emphasis. Dark uses `#a3e635`. Light uses `#65a30d` contours and `#4d7c0f` for readable action labels. People identity, warnings and destructive states keep their distinct semantic roles. Gold is reserved for brand accents.
-- Shared actions use 16px sans-serif labels, 22px line height, 48px minimum targets, and surface-matched pill backgrounds. Their single-color 1.5px contour and 3px lower lip compress on press. Segments use a pill track with 4px padding and an outlined active state with a 2px lip.
+- Shared actions use 16px sans-serif labels, 22px line height, 48px minimum targets, and surface-matched pill backgrounds. Their single-color 1px contour and subtle 1px lower lip compress on press. Tabs use one evenly spaced row at all widths, with compact softly rounded cells and a single accent outline on the selected tab.
 - Use 24px page titles, 20px section titles, 17px card titles, 16px body text, 14px metadata, 12px eyebrows, 18px cards, and 14px form fields. Fields use consistent height and spacing. Make selection and focus visible in both modes.
 - Pages may scroll vertically and repeatable rails may scroll horizontally. Preserve normal reading size and touch targets as the layout adapts.
 

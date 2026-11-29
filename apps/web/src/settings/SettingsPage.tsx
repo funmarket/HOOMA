@@ -20,7 +20,7 @@ const WEB_CHOICES = [
   {
     value: "dark",
     label: "Dark",
-    description: "Use charcoal surfaces and Volt Lime controls.",
+    description: "Use a black canvas and Volt Lime controls.",
   },
   {
     value: "light",

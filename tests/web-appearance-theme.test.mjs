@@ -100,11 +100,11 @@ test("System is dark before the app bundle without a white theme flash", async (
   assert.doesNotMatch(source, /future-pitch/i);
 });
 
-test("default and explicit Dark share charcoal, with Light using the daylight palette", async () => {
+test("default and explicit Dark share black, with Light using the daylight palette", async () => {
   const source = await readFile(new URL("../apps/web/src/theme.css", import.meta.url), "utf8");
 
   assert.doesNotMatch(source, /:root\[data-appearance="(?:system|dark)"\]/);
-  assert.match(source, /--hooma-ui-bg:\s*#131314/);
+  assert.match(source, /--hooma-ui-bg:\s*#000000/);
   assert.match(source, /:root\[data-theme="light"\] \{[\s\S]*?--hooma-ui-bg:\s*#f8fafc/);
   assert.match(source, /body \{[\s\S]*?background: var\(--hooma-ui-bg\)/);
 });

@@ -360,11 +360,7 @@ export function PlayPage() {
       </div>
 
       <div className="hooma-lane--nav">
-        <div
-          className="play-view-tabs play-view-tabs--four"
-          role="tablist"
-          aria-label="Play sections"
-        >
+        <div className="play-view-tabs" role="tablist" aria-label="Play sections">
           <button
             className={`play-view-tab${activeView === "games" ? " is-active" : ""}`}
             type="button"

@@ -7,7 +7,7 @@ const requestsCss = readFileSync("packages/frontend/src/requests/requests.css", 
 
 test("canonical HOOMA UI tokens define the Requests visual foundation", () => {
   for (const token of [
-    "--hooma-ui-bg: #131314;",
+    "--hooma-ui-bg: #000000;",
     "--hooma-ui-surface: #1e1f20;",
     "--hooma-ui-outline: #333537;",
     "--hooma-ui-accent: #a3e635;",

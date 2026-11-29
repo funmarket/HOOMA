@@ -239,8 +239,8 @@ test("shared action labels use an outlined surface and a pressable lip", async (
   assert.match(controls, /background:\s*var\(--control-rest\)/);
   assert.match(controls, /--control-rest:\s*var\(--hooma-ui-surface\)/);
   assert.match(controls, /--control-ink:\s*var\(--hooma-ui-accent-text\)/);
-  assert.match(controls, /box-shadow:\s*0 3px 0 var\(--control-lip\)/);
-  assert.match(controls, /translate:\s*0 2px/);
+  assert.match(controls, /box-shadow:\s*0 1px 0 color-mix\(in srgb, var\(--control-lip\)/);
+  assert.match(controls, /translate:\s*0 1px/);
 });
 
 test("Light converted secondary panels do not retain pale Dark-only foregrounds", async () => {
@@ -276,7 +276,7 @@ test("Dark appearance is owned by the charcoal root palette", async () => {
   const css = await readFile(themeCss, "utf8");
   const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "";
 
-  assert.match(root, /--hooma-ui-bg:\s*#131314/);
+  assert.match(root, /--hooma-ui-bg:\s*#000000/);
   assert.match(root, /--hooma-ui-surface-raised:\s*#282a2c/);
   assert.match(root, /--hooma-ui-surface:\s*#1e1f20/);
   assert.match(root, /--hooma-ui-text:\s*#e3e3e3/);
@@ -379,11 +379,7 @@ test("Light Mode converts shell chrome and every major domain owner to light sur
 test("Light Mode fixes the exact Play and HOOMA regressions", async () => {
   const css = await readFile(lightCss, "utf8");
 
-  assert.match(css, /\.play-page \.play-view-tabs[\s\S]*background:\s*var\(--hooma-ui-subtle\)/);
-  assert.match(
-    css,
-    /\.play-page \.play-view-tab\.is-active[\s\S]*background:\s*var\(--hooma-ui-surface\)/,
-  );
+  assert.doesNotMatch(css, /\.play-page \.play-view-tabs?/);
   assert.match(css, /\.play-looking-options button[\s\S]*background:\s*var\(--hooma-ui-subtle\)/);
   assert.match(
     css,
