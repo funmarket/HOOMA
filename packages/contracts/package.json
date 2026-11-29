@@ -3,20 +3,118 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": "./dist/index.js",
-    "./*": "./dist/*.js"
-  },
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "zod": "3.25.76"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "typescript": "5.9.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./auth-linking": {
+      "types": "./src/auth-linking.ts",
+      "default": "./dist/auth-linking.js"
+    },
+    "./auth-recovery": {
+      "types": "./src/auth-recovery.ts",
+      "default": "./dist/auth-recovery.js"
+    },
+    "./athletes": {
+      "types": "./src/athletes.ts",
+      "default": "./dist/athletes.js"
+    },
+    "./communities": {
+      "types": "./src/communities.ts",
+      "default": "./dist/communities.js"
+    },
+    "./discovery": {
+      "types": "./src/discovery.ts",
+      "default": "./dist/discovery.js"
+    },
+    "./events": {
+      "types": "./src/events.ts",
+      "default": "./dist/events.js"
+    },
+    "./gamers": {
+      "types": "./src/gamers.ts",
+      "default": "./dist/gamers.js"
+    },
+    "./help": {
+      "types": "./src/help.ts",
+      "default": "./dist/help.js"
+    },
+    "./money": {
+      "types": "./src/money.ts",
+      "default": "./dist/money.js"
+    },
+    "./places": {
+      "types": "./src/places.ts",
+      "default": "./dist/places.js"
+    },
+    "./pitch": {
+      "types": "./src/pitch.ts",
+      "default": "./dist/pitch.js"
+    },
+    "./platform-admin": {
+      "types": "./src/platform-admin.ts",
+      "default": "./dist/platform-admin.js"
+    },
+    "./page-banner": {
+      "types": "./src/page-banner.ts",
+      "default": "./dist/page-banner.js"
+    },
+    "./play": {
+      "types": "./src/play.ts",
+      "default": "./dist/play.js"
+    },
+    "./profile": {
+      "types": "./src/profile.ts",
+      "default": "./dist/profile.js"
+    },
+    "./requests": {
+      "types": "./src/requests.ts",
+      "default": "./dist/requests.js"
+    },
+    "./donations": {
+      "types": "./src/donations.ts",
+      "default": "./dist/donations.js"
+    },
+    "./fundraising": {
+      "types": "./src/fundraising.ts",
+      "default": "./dist/fundraising.js"
+    },
+    "./ride-community-interaction": {
+      "types": "./src/ride-community-interaction.ts",
+      "default": "./dist/ride-community-interaction.js"
+    },
+    "./rides": {
+      "types": "./src/rides.ts",
+      "default": "./dist/rides.js"
+    },
+    "./teams": {
+      "types": "./src/teams.ts",
+      "default": "./dist/teams.js"
+    },
+    "./team-offers": {
+      "types": "./src/team-offers.ts",
+      "default": "./dist/team-offers.js"
+    },
+    "./help-taxonomy": {
+      "types": "./src/help-taxonomy.ts",
+      "default": "./dist/help-taxonomy.js"
+    },
+    "./gear-up": {
+      "types": "./src/gear-up.ts",
+      "default": "./dist/gear-up.js"
+    }
   }
 }

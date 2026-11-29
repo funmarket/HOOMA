@@ -1,264 +1,490 @@
-import { Prisma } from '@hooma/database';
 import type {
-  PitchCreateInput,
-  PitchListQuery,
-  PitchListingStatus,
-  PitchOwnerListQuery,
-  PitchUpdateInput,
-} from '@hooma/contracts';
-import type { DatabaseClient } from '../../../infrastructure/database/prisma.js';
-import { decodeTimeIdCursor, encodeTimeIdCursor } from '../../../infrastructure/database/cursor.js';
+  PitchApplicationInput,
+  PitchPlaceSuggestionInput,
+  PitchPlaceSuggestionResult,
+  PitchRentalCurrency,
+  PublicPitch,
+} from "@hooma/contracts/pitch";
+import { Prisma, type PrismaClient } from "@hooma/database";
+import type { AuditWriter } from "../../audit/application/audit-writer.js";
+import {
+  canonicalPlaceSelect,
+  canonicalPlaceSummary,
+  groupCanonicalPlaceImages,
+  suggestCanonicalPlace,
+} from "../../places/boundary/canonical-place.persistence.js";
+import { reviewPendingPlace } from "../../places/boundary/place-moderation.persistence.js";
 import type {
-  PitchListingRecord,
-  PitchOwnerRecord,
+  PendingPitchReview,
+  PitchModerationDecision,
   PitchRepository,
-} from '../application/pitch-repository.js';
+  PitchReviewTarget,
+} from "../application/pitch.repository.js";
 
-const publicSelect = {
+const pitchSelect = Prisma.validator<Prisma.PlaceCapabilitySelect>()({
   id: true,
-  name: true,
-  description: true,
-  photoUrl: true,
-  venueType: true,
-  city: true,
-  houma: true,
-  fullAddress: true,
-  latitude: true,
-  longitude: true,
+  summary: true,
   hourlyRateMinor: true,
   currency: true,
-  publicPhone: true,
-  publicEmail: true,
-  status: true,
-  submittedAt: true,
-  publishedAt: true,
-  createdAt: true,
-  updatedAt: true,
-} satisfies Prisma.PitchListingSelect;
+  place: { select: canonicalPlaceSelect },
+});
 
-const ownerSelect = {
-  ...publicSelect,
-  ownerUserId: true,
-  reviewedAt: true,
-  reviewedByUserId: true,
-  rejectionReason: true,
-} satisfies Prisma.PitchListingSelect;
+type PitchRow = Prisma.PlaceCapabilityGetPayload<{ select: typeof pitchSelect }>;
+type PlaceImageRow = { id: string; placeId: string; imageUrl: string; sortOrder: number };
 
-type PublicRow = Prisma.PitchListingGetPayload<{ select: typeof publicSelect }>;
-type OwnerRow = Prisma.PitchListingGetPayload<{ select: typeof ownerSelect }>;
-
-function safeMinorAmount(value: bigint | null) {
-  if (value === null) return null;
-  const amount = Number(value);
-  if (!Number.isSafeInteger(amount)) {
-    throw new Error('Pitch hourly amount exceeds the supported JSON-safe range.');
-  }
-  return amount;
+function pitchRentalCurrency(value: string | null): PitchRentalCurrency | null {
+  return value === "TND" || value === "EUR" || value === "USD" ? value : null;
 }
 
-function mapPublic(row: PublicRow): PitchListingRecord {
+function pitchSummary(row: PitchRow, images: readonly PlaceImageRow[] = []): PublicPitch | null {
+  const currency = pitchRentalCurrency(row.currency);
+  if (row.hourlyRateMinor === null || currency === null) return null;
   return {
-    ...row,
-    latitude: row.latitude === null ? null : Number(row.latitude),
-    longitude: row.longitude === null ? null : Number(row.longitude),
-    hourlyRateMinor: safeMinorAmount(row.hourlyRateMinor),
-  };
-}
-
-function mapOwner(row: OwnerRow): PitchOwnerRecord {
-  return {
-    ...mapPublic(row),
-    ownerUserId: row.ownerUserId,
-    reviewedAt: row.reviewedAt,
-    reviewedByUserId: row.reviewedByUserId,
-    rejectionReason: row.rejectionReason,
-  };
-}
-
-function updateData(input: PitchUpdateInput): Prisma.PitchListingUpdateManyMutationInput {
-  return {
-    ...(input.name !== undefined ? { name: input.name } : {}),
-    ...(input.description !== undefined ? { description: input.description } : {}),
-    ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl } : {}),
-    ...(input.venueType !== undefined ? { venueType: input.venueType } : {}),
-    ...(input.city !== undefined ? { city: input.city } : {}),
-    ...(input.houma !== undefined ? { houma: input.houma } : {}),
-    ...(input.fullAddress !== undefined ? { fullAddress: input.fullAddress } : {}),
-    ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
-    ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
-    ...(input.hourlyRateMinor !== undefined ? { hourlyRateMinor: input.hourlyRateMinor } : {}),
-    ...(input.currency !== undefined ? { currency: input.currency } : {}),
-    ...(input.publicPhone !== undefined ? { publicPhone: input.publicPhone } : {}),
-    ...(input.publicEmail !== undefined ? { publicEmail: input.publicEmail } : {}),
+    id: row.id,
+    summary: row.summary,
+    hourlyRateMinor: row.hourlyRateMinor,
+    currency,
+    place: canonicalPlaceSummary(row.place, images),
   };
 }
 
 export class PrismaPitchRepository implements PitchRepository {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly auditWriter: AuditWriter,
+  ) {}
 
-  async listPublic(input: PitchListQuery) {
-    const cursor = input.cursor ? decodeTimeIdCursor(input.cursor, 'Pitch') : null;
-    const rows = await this.db.pitchListing.findMany({
+  async listApproved(): Promise<readonly PublicPitch[]> {
+    const rows = await this.db.placeCapability.findMany({
       where: {
-        status: 'PUBLISHED',
-        deletedAt: null,
-        publishedAt: { not: null },
-        ...(input.city ? { city: { contains: input.city, mode: 'insensitive' } } : {}),
-        ...(input.houma ? { houma: { contains: input.houma, mode: 'insensitive' } } : {}),
-        ...(input.venueType ? { venueType: input.venueType } : {}),
-        ...(input.q
-          ? {
-              OR: [
-                { name: { contains: input.q, mode: 'insensitive' } },
-                { city: { contains: input.q, mode: 'insensitive' } },
-                { houma: { contains: input.q, mode: 'insensitive' } },
-                { fullAddress: { contains: input.q, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { publishedAt: { lt: cursor.at } },
-                { publishedAt: cursor.at, id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        kind: "PITCH",
+        status: "APPROVED",
+        place: { moderationStatus: "APPROVED", archivedAt: null },
       },
-      select: publicSelect,
-      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-      take: input.limit + 1,
+      select: pitchSelect,
+      orderBy: { updatedAt: "desc" },
     });
-    const hasMore = rows.length > input.limit;
-    const selected = hasMore ? rows.slice(0, input.limit) : rows;
-    const items = selected.map(mapPublic);
-    const last = selected.at(-1);
+    const images = rows.length
+      ? await this.db.placeImage.findMany({
+          where: { placeId: { in: rows.map((row) => row.place.id) } },
+          orderBy: [{ placeId: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
+        })
+      : [];
+    const byPlace = groupCanonicalPlaceImages(images);
+    return rows.flatMap((row) => {
+      const summary = pitchSummary(row, byPlace.get(row.place.id) ?? []);
+      return summary ? [summary] : [];
+    });
+  }
+
+  async getApprovedByPlace(placeId: string): Promise<PublicPitch | null> {
+    const row = await this.db.placeCapability.findFirst({
+      where: {
+        kind: "PITCH",
+        placeId,
+        status: "APPROVED",
+        place: { moderationStatus: "APPROVED", archivedAt: null },
+      },
+      select: pitchSelect,
+    });
+    if (!row) return null;
+    const images = await this.db.placeImage.findMany({
+      where: { placeId },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    });
+    return pitchSummary(row, images);
+  }
+
+  async suggestPlace(
+    userId: string,
+    input: PitchPlaceSuggestionInput,
+  ): Promise<PitchPlaceSuggestionResult> {
+    return this.db.$transaction(async (tx) => {
+      const result = await suggestCanonicalPlace(
+        tx,
+        userId,
+        input.place,
+        input.place.submissionOrigin,
+        null,
+      );
+      if (result.outcome === "EXISTING") return result;
+
+      await tx.placeCapability.create({
+        data: {
+          placeId: result.place.id,
+          kind: "PITCH",
+          status: "PENDING",
+          hourlyRateMinor: input.pitch.hourlyRateMinor,
+          currency: input.pitch.currency,
+        },
+      });
+      return result;
+    });
+  }
+
+  async getManagementState(placeId: string) {
+    const [approved, pending, latestRejected] = await Promise.all([
+      this.db.placeCapability.findFirst({
+        where: {
+          kind: "PITCH",
+          placeId,
+          status: "APPROVED",
+          place: { moderationStatus: "APPROVED", archivedAt: null },
+        },
+        select: {
+          id: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+          reviewedAt: true,
+        },
+      }),
+      this.db.placeCapabilityApplication.findFirst({
+        where: { kind: "PITCH", placeId, status: "PENDING" },
+        select: {
+          id: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      }),
+      this.db.placeCapabilityApplication.findFirst({
+        where: { kind: "PITCH", placeId, status: "REJECTED" },
+        select: {
+          id: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+          createdAt: true,
+          reviewedAt: true,
+          reviewNote: true,
+        },
+        orderBy: [{ reviewedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      }),
+    ]);
+
+    const approvedCurrency = pitchRentalCurrency(approved?.currency ?? null);
     return {
-      items,
-      nextCursor:
-        hasMore && last?.publishedAt ? encodeTimeIdCursor(last.publishedAt, last.id) : null,
+      approvedPitch:
+        approved && approved.hourlyRateMinor !== null && approvedCurrency
+          ? {
+              id: approved.id,
+              summary: approved.summary,
+              hourlyRateMinor: approved.hourlyRateMinor,
+              currency: approvedCurrency,
+              approvedAt: approved.reviewedAt?.toISOString() ?? null,
+            }
+          : null,
+      pendingApplication: pending
+        ? {
+            id: pending.id,
+            summary: pending.summary,
+            hourlyRateMinor: pending.hourlyRateMinor,
+            currency: pitchRentalCurrency(pending.currency),
+            submittedAt: pending.createdAt.toISOString(),
+          }
+        : null,
+      latestRejectedApplication: latestRejected
+        ? {
+            id: latestRejected.id,
+            summary: latestRejected.summary,
+            hourlyRateMinor: latestRejected.hourlyRateMinor,
+            currency: pitchRentalCurrency(latestRejected.currency),
+            submittedAt: latestRejected.createdAt.toISOString(),
+            reviewedAt: latestRejected.reviewedAt?.toISOString() ?? null,
+            reviewNote: latestRejected.reviewNote,
+          }
+        : null,
     };
   }
 
-  async getPublic(pitchId: string) {
-    const row = await this.db.pitchListing.findFirst({
+  async submitRevision(userId: string, placeId: string, input: PitchApplicationInput) {
+    try {
+      return await this.db.placeCapabilityApplication.create({
+        data: {
+          placeId,
+          applicantUserId: userId,
+          kind: "PITCH",
+          summary: input.summary,
+          hourlyRateMinor: input.hourlyRateMinor,
+          currency: input.currency,
+        },
+        select: { id: true, status: true },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async pendingInitialPlaceIds(): Promise<readonly string[]> {
+    const rows = await this.db.placeCapability.findMany({
       where: {
-        id: pitchId,
-        status: 'PUBLISHED',
-        deletedAt: null,
-        publishedAt: { not: null },
+        kind: "PITCH",
+        status: "PENDING",
+        place: { moderationStatus: "PENDING", archivedAt: null },
       },
-      select: publicSelect,
+      select: { placeId: true },
+      orderBy: { createdAt: "asc" },
     });
-    return row ? mapPublic(row) : null;
+    return rows.map((row) => row.placeId);
   }
 
-  async listOwned(userId: string, input: PitchOwnerListQuery) {
-    const cursor = input.cursor ? decodeTimeIdCursor(input.cursor, 'Pitch owner') : null;
-    const rows = await this.db.pitchListing.findMany({
-      where: {
-        ownerUserId: userId,
-        deletedAt: null,
-        ...(input.status ? { status: input.status } : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: cursor.at } },
-                { createdAt: cursor.at, id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
-      },
-      select: ownerSelect,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: input.limit + 1,
-    });
-    const hasMore = rows.length > input.limit;
-    const selected = hasMore ? rows.slice(0, input.limit) : rows;
-    const items = selected.map(mapOwner);
-    const last = selected.at(-1);
-    return {
-      items,
-      nextCursor: hasMore && last ? encodeTimeIdCursor(last.createdAt, last.id) : null,
-    };
+  async pending(): Promise<readonly PendingPitchReview[]> {
+    const [initialRows, revisionRows] = await Promise.all([
+      this.db.placeCapability.findMany({
+        where: {
+          kind: "PITCH",
+          status: "PENDING",
+          place: { moderationStatus: "PENDING", archivedAt: null },
+        },
+        select: {
+          id: true,
+          status: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+          createdAt: true,
+          reviewedAt: true,
+          reviewNote: true,
+          place: {
+            select: {
+              ...canonicalPlaceSelect,
+              moderationStatus: true,
+              suggestedBy: {
+                select: {
+                  id: true,
+                  presentation: { select: { username: true, displayName: true } },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+      this.db.placeCapabilityApplication.findMany({
+        where: { kind: "PITCH", status: "PENDING" },
+        select: {
+          id: true,
+          status: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+          createdAt: true,
+          reviewedAt: true,
+          reviewNote: true,
+          place: { select: canonicalPlaceSelect },
+          applicant: {
+            select: {
+              id: true,
+              presentation: { select: { username: true, displayName: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+
+    const placeIds = [
+      ...initialRows.map((row) => row.place.id),
+      ...revisionRows.map((row) => row.place.id),
+    ];
+    const images = placeIds.length
+      ? await this.db.placeImage.findMany({
+          where: { placeId: { in: [...new Set(placeIds)] } },
+          orderBy: [{ placeId: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
+        })
+      : [];
+    const byPlace = groupCanonicalPlaceImages(images);
+
+    const initial: PendingPitchReview[] = initialRows
+      .filter((row) => row.place.suggestedBy.presentation)
+      .map((row) => ({
+        id: row.id,
+        target: "INITIAL_SUGGESTION",
+        status: row.status,
+        placeStatus: row.place.moderationStatus,
+        summary: row.summary,
+        hourlyRateMinor: row.hourlyRateMinor,
+        currency: pitchRentalCurrency(row.currency),
+        createdAt: row.createdAt.toISOString(),
+        reviewedAt: row.reviewedAt?.toISOString() ?? null,
+        reviewNote: row.reviewNote,
+        applicant: {
+          userId: row.place.suggestedBy.id,
+          username: row.place.suggestedBy.presentation!.username,
+          displayName: row.place.suggestedBy.presentation!.displayName,
+        },
+        place: canonicalPlaceSummary(row.place, byPlace.get(row.place.id) ?? []),
+      }));
+
+    const revisions: PendingPitchReview[] = revisionRows
+      .filter((row) => row.applicant.presentation)
+      .map((row) => ({
+        id: row.id,
+        target: "OWNER_REVISION",
+        status: row.status,
+        summary: row.summary,
+        hourlyRateMinor: row.hourlyRateMinor,
+        currency: pitchRentalCurrency(row.currency),
+        createdAt: row.createdAt.toISOString(),
+        reviewedAt: row.reviewedAt?.toISOString() ?? null,
+        reviewNote: row.reviewNote,
+        applicant: {
+          userId: row.applicant.id,
+          username: row.applicant.presentation!.username,
+          displayName: row.applicant.presentation!.displayName,
+        },
+        place: canonicalPlaceSummary(row.place, byPlace.get(row.place.id) ?? []),
+      }));
+
+    return [...initial, ...revisions].sort((left, right) =>
+      left.createdAt.localeCompare(right.createdAt),
+    );
   }
 
-  async getOwned(userId: string, pitchId: string) {
-    const row = await this.db.pitchListing.findFirst({
-      where: { id: pitchId, ownerUserId: userId, deletedAt: null },
-      select: ownerSelect,
-    });
-    return row ? mapOwner(row) : null;
-  }
-
-  async create(userId: string, input: PitchCreateInput) {
-    const row = await this.db.pitchListing.create({
-      data: {
-        ownerUserId: userId,
-        name: input.name,
-        description: input.description ?? null,
-        photoUrl: input.photoUrl ?? null,
-        venueType: input.venueType ?? null,
-        city: input.city ?? null,
-        houma: input.houma ?? null,
-        fullAddress: input.fullAddress ?? null,
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
-        hourlyRateMinor: input.hourlyRateMinor ?? null,
-        currency: input.currency ?? null,
-        publicPhone: input.publicPhone ?? null,
-        publicEmail: input.publicEmail ?? null,
-        status: 'DRAFT',
-      },
-      select: ownerSelect,
-    });
-    return mapOwner(row);
-  }
-
-  async updateOwned(
-    userId: string,
-    pitchId: string,
-    allowedStatuses: PitchListingStatus[],
-    input: PitchUpdateInput,
+  async review(
+    actorUserId: string,
+    target: PitchReviewTarget,
+    reviewId: string,
+    input: PitchModerationDecision,
   ) {
-    const result = await this.db.pitchListing.updateMany({
-      where: {
-        id: pitchId,
-        ownerUserId: userId,
-        deletedAt: null,
-        status: { in: allowedStatuses },
-      },
-      data: updateData(input),
-    });
-    if (result.count !== 1) return null;
-    return this.getOwned(userId, pitchId);
+    return target === "INITIAL_SUGGESTION"
+      ? this.reviewInitialSuggestion(actorUserId, reviewId, input)
+      : this.reviewOwnerRevision(actorUserId, reviewId, input);
   }
 
-  async transitionOwned(
-    userId: string,
-    pitchId: string,
-    fromStatuses: PitchListingStatus[],
-    expectedUpdatedAt: Date,
-    data: {
-      status: PitchListingStatus;
-      submittedAt?: Date | null;
-      publishedAt?: Date | null;
-      reviewedAt?: Date | null;
-      reviewedByUserId?: string | null;
-      rejectionReason?: string | null;
-    },
+  private async reviewInitialSuggestion(
+    actorUserId: string,
+    capabilityId: string,
+    input: PitchModerationDecision,
   ) {
-    const result = await this.db.pitchListing.updateMany({
-      where: {
-        id: pitchId,
-        ownerUserId: userId,
-        deletedAt: null,
-        status: { in: fromStatuses },
-        updatedAt: expectedUpdatedAt,
-      },
-      data,
+    const status = input.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    return this.db.$transaction(async (tx) => {
+      const pitch = await tx.placeCapability.findFirst({
+        where: {
+          id: capabilityId,
+          kind: "PITCH",
+          status: "PENDING",
+          place: { moderationStatus: "PENDING", archivedAt: null },
+        },
+        select: { placeId: true, hourlyRateMinor: true, currency: true },
+      });
+      if (!pitch) return false;
+      if (
+        status === "APPROVED" &&
+        (pitch.hourlyRateMinor === null || pitchRentalCurrency(pitch.currency) === null)
+      ) {
+        throw new Error("PITCH_PRICING_REQUIRED");
+      }
+
+      const reviewedAt = new Date();
+      const capabilityResult = await tx.placeCapability.updateMany({
+        where: { id: capabilityId, kind: "PITCH", status: "PENDING" },
+        data: {
+          status,
+          reviewedByUserId: actorUserId,
+          reviewedAt,
+          reviewNote: input.note ?? null,
+        },
+      });
+      if (!capabilityResult.count) return false;
+
+      if (!(await reviewPendingPlace(tx, actorUserId, pitch.placeId, input, reviewedAt))) {
+        throw new Error("PITCH_INITIAL_PLACE_STATE_CHANGED");
+      }
+
+      await this.auditWriter.writeInTransaction(
+        {
+          actorUserId,
+          action: `PITCH_INITIAL_SUGGESTION_${status}`,
+          entityType: "PlaceCapability",
+          entityId: capabilityId,
+          metadata: { placeId: pitch.placeId, kind: "PITCH", note: input.note ?? null },
+        },
+        tx,
+      );
+      return true;
     });
-    if (result.count !== 1) return null;
-    return this.getOwned(userId, pitchId);
+  }
+
+  private async reviewOwnerRevision(
+    actorUserId: string,
+    applicationId: string,
+    input: PitchModerationDecision,
+  ) {
+    const status = input.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    return this.db.$transaction(async (tx) => {
+      const application = await tx.placeCapabilityApplication.findFirst({
+        where: { id: applicationId, kind: "PITCH", status: "PENDING" },
+        select: {
+          placeId: true,
+          summary: true,
+          hourlyRateMinor: true,
+          currency: true,
+        },
+      });
+      if (!application) return false;
+      if (
+        status === "APPROVED" &&
+        (application.hourlyRateMinor === null || pitchRentalCurrency(application.currency) === null)
+      ) {
+        throw new Error("PITCH_PRICING_REQUIRED");
+      }
+
+      const reviewedAt = new Date();
+      const result = await tx.placeCapabilityApplication.updateMany({
+        where: { id: applicationId, kind: "PITCH", status: "PENDING" },
+        data: {
+          status,
+          reviewedByUserId: actorUserId,
+          reviewedAt,
+          reviewNote: input.note ?? null,
+        },
+      });
+      if (!result.count) return false;
+
+      if (status === "APPROVED") {
+        await tx.placeCapability.upsert({
+          where: { placeId_kind: { placeId: application.placeId, kind: "PITCH" } },
+          create: {
+            placeId: application.placeId,
+            kind: "PITCH",
+            status: "APPROVED",
+            summary: application.summary,
+            hourlyRateMinor: application.hourlyRateMinor,
+            currency: application.currency,
+            reviewedByUserId: actorUserId,
+            reviewedAt,
+            reviewNote: input.note ?? null,
+          },
+          update: {
+            status: "APPROVED",
+            summary: application.summary,
+            hourlyRateMinor: application.hourlyRateMinor,
+            currency: application.currency,
+            reviewedByUserId: actorUserId,
+            reviewedAt,
+            reviewNote: input.note ?? null,
+          },
+        });
+      }
+
+      await this.auditWriter.writeInTransaction(
+        {
+          actorUserId,
+          action: `PITCH_APPLICATION_${status}`,
+          entityType: "PlaceCapabilityApplication",
+          entityId: applicationId,
+          metadata: { placeId: application.placeId, kind: "PITCH", note: input.note ?? null },
+        },
+        tx,
+      );
+      return true;
+    });
   }
 }

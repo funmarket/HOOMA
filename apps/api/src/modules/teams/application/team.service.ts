@@ -1,256 +1,410 @@
-import type {
-  TeamAssistantDelegationInput,
-  TeamChallengeCreateInput,
-  TeamChallengeMessageCreateInput,
-  TeamCreateInput,
-  TeamLineupCreateInput,
-  TeamLineupUpdateInput,
-  TeamPlayerCreateInput,
-  TeamUpdateInput,
-} from '@hooma/contracts';
-import { AppError } from '../../../http/errors/app-error.js';
 import {
-  legacyTeamRoleHasCapability,
-  teamAuthorityHasCapability,
-  type TeamCapability,
-} from '../domain/team-access.js';
-import type { TeamAuthorityRepository } from './team-authority.repository.js';
-import type { TeamMemberReadRepository } from './team-member-read.repository.js';
-import type { TeamListInput, TeamRepository } from './team-repository.js';
-import type { TeamRosterRepository } from './team-roster.repository.js';
+  FOOTBALL_FORMAT_PLAYER_COUNTS,
+  type TeamCapabilityInput,
+  type TeamChallengeCreateInput,
+  type TeamCreateInput,
+  type TeamLineupInput,
+  type TeamUpdateInput,
+} from "@hooma/contracts";
+import { AppError } from "../../../http/errors/app-error.js";
+import type { CommunityCoachAuthorizer } from "../../communities/application/community-coach.authorizer.js";
+import type { ApprovedPitchReader } from "../../pitch/application/approved-pitch.reader.js";
+import type { PlatformAdminAuthorizer } from "../../platform-admin/application/platform-admin.authorizer.js";
+import { directResponsibilityHasCapability } from "../domain/team-access.js";
+import type { TeamLifecycleRepository } from "./team-lifecycle.repository.js";
+import type { TeamAccessRecord, TeamListInput, TeamRepository } from "./team.repository.js";
 
 export class TeamService {
   constructor(
-    private readonly repo: TeamRepository,
-    private readonly authority: TeamAuthorityRepository,
-    private readonly rosterRepo: TeamRosterRepository,
-    private readonly memberRead?: TeamMemberReadRepository,
+    private readonly repository: TeamRepository,
+    private readonly communityCoachAuthorizer: CommunityCoachAuthorizer,
+    private readonly lifecycle: TeamLifecycleRepository,
+    private readonly platformAdmin: PlatformAdminAuthorizer,
+    private readonly pitch?: ApprovedPitchReader,
   ) {}
 
   listPublic(input: TeamListInput) {
-    return this.repo.listPublic(input);
-  }
-
-  async managedTeams(userId: string) {
-    const authorities = (await this.authority.list(userId)).filter((item) =>
-      teamAuthorityHasCapability(item, 'EDIT_TEAM'),
-    );
-    if (!authorities.length) return { items: [] };
-
-    const authorityByTeamId = new Map(authorities.map((item) => [item.teamId, item]));
-    const managed = await this.repo.listManagedTeams([...authorityByTeamId.keys()]);
-    return {
-      items: managed.items.flatMap((team) => {
-        const access = authorityByTeamId.get(team.id);
-        return access ? [{ ...team, authority: access }] : [];
-      }),
-    };
-  }
-
-  myTeams(userId: string) {
-    if (!this.memberRead) {
-      throw new AppError(
-        500,
-        'TEAM_MEMBER_READ_UNAVAILABLE',
-        'Team member read model unavailable.',
-      );
-    }
-    return this.memberRead.listMine(userId);
-  }
-
-  authorityForTeam(userId: string, teamId: string) {
-    return this.authority.get(userId, teamId);
-  }
-
-  async currentLineup(userId: string, teamId: string) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_LINEUP');
-    return this.repo.getCurrentLineup(teamId);
+    return this.repository.listPublic({ ...input, limit: Math.min(Math.max(input.limit, 1), 100) });
   }
 
   async getPublic(teamId: string) {
-    const team = await this.repo.getPublic(teamId);
-    if (!team) throw new AppError(404, 'TEAM_NOT_FOUND', 'Team not found.');
+    const team = await this.repository.getPublic(teamId);
+    if (!team) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found");
     return team;
   }
 
-  publicRoster(teamId: string) {
-    return this.rosterRepo.listPublicActive(teamId);
+  myTeams(userId: string) {
+    return this.repository.listMine(userId);
   }
 
-  async getChallenge(userId: string, challengeId: string) {
-    const teamIds = await this.authorizedTeamIds(userId);
-    return this.repo.getChallenge(challengeId, teamIds);
+  managedTeams(userId: string) {
+    return this.repository.listManaged(userId);
   }
 
-  async getGame(userId: string, gameId: string) {
-    return this.repo.getGame(gameId);
+  recruitingTeams(userId: string) {
+    return this.lifecycle.listRecruitingTeams(userId);
+  }
+
+  incomingPlayerOffers(userId: string) {
+    return this.lifecycle.listIncomingPlayerOffers(userId);
+  }
+
+  pendingPlayerOffersForRecruiter(userId: string) {
+    return this.lifecycle.listPendingPlayerOffersForRecruiter(userId);
+  }
+
+  async sendPlayerOfferToUser(
+    userId: string,
+    teamId: string,
+    targetUserId: string,
+    message: string | null,
+  ) {
+    await this.requireCapability(userId, teamId, "MANAGE_ROSTER");
+    if (targetUserId === userId) {
+      throw new AppError(409, "TEAM_OFFER_SELF", "You cannot offer yourself a Team spot");
+    }
+    if (await this.lifecycle.isActivePlayer(teamId, targetUserId)) {
+      throw new AppError(409, "TEAM_PLAYER_ALREADY_ACTIVE", "This player is already on the Team");
+    }
+    return this.lifecycle.upsertPlayerOffer(teamId, targetUserId, userId, message);
+  }
+
+  async acceptPlayerOffer(userId: string, offerId: string) {
+    const offer = await this.lifecycle.getPlayerOfferForTarget(offerId, userId);
+    if (!offer) throw new AppError(404, "TEAM_OFFER_NOT_FOUND", "Team offer not found");
+    if (offer.status === "ACCEPTED") return { offer, alreadyAccepted: true };
+    if (offer.status !== "PENDING") {
+      throw new AppError(409, "TEAM_OFFER_CLOSED", "This Team offer is already closed");
+    }
+    const accepted = await this.lifecycle.acceptPlayerOffer(offerId, userId);
+    if (!accepted) {
+      throw new AppError(409, "TEAM_OFFER_CLOSED", "This Team offer is already closed");
+    }
+    return { offer: accepted, alreadyAccepted: false };
+  }
+
+  async declinePlayerOffer(userId: string, offerId: string) {
+    const offer = await this.lifecycle.getPlayerOfferForTarget(offerId, userId);
+    if (!offer) throw new AppError(404, "TEAM_OFFER_NOT_FOUND", "Team offer not found");
+    if (offer.status !== "PENDING") {
+      throw new AppError(409, "TEAM_OFFER_CLOSED", "This Team offer is already closed");
+    }
+    const declined = await this.lifecycle.declinePlayerOffer(offerId, userId);
+    if (!declined) {
+      throw new AppError(409, "TEAM_OFFER_CLOSED", "This Team offer is already closed");
+    }
+    return { offer: declined };
   }
 
   async create(userId: string, input: TeamCreateInput) {
-    await this.requireCommunityCapability(userId, input.communityId, 'CREATE_TEAM');
-    return this.repo.create(userId, input);
+    await this.communityCoachAuthorizer.requireCoach(input.communityId, userId);
+    return this.repository.create(userId, input);
   }
 
   async update(userId: string, teamId: string, input: TeamUpdateInput) {
-    await this.requireTeamCapability(userId, teamId, 'EDIT_TEAM');
-    return this.repo.update(teamId, input);
+    const record = await this.lifecycle.get(teamId);
+    if (!record || record.status !== "ACTIVE") {
+      throw new AppError(404, "TEAM_NOT_FOUND", "Team not found");
+    }
+    const ownerOrAdmin =
+      record.createdByUserId === userId || (await this.platformAdmin.isPlatformAdmin(userId));
+    if (!ownerOrAdmin) await this.requireCapability(userId, teamId, "EDIT_TEAM");
+    return this.repository.update(teamId, input);
   }
 
-  async roster(userId: string, teamId: string) {
-    await this.requireAnyTeamCapability(userId, teamId, ['MANAGE_ROSTER', 'MANAGE_LINEUP']);
-    return this.rosterRepo.listActive(teamId);
+  async assertCanManageIdentityMedia(userId: string, teamId: string): Promise<void> {
+    const record = await this.lifecycle.get(teamId);
+    if (!record || record.status !== "ACTIVE")
+      throw new AppError(404, "TEAM_NOT_FOUND", "Team not found");
+    if (record.createdByUserId === userId || (await this.platformAdmin.isPlatformAdmin(userId)))
+      return;
+    await this.requireCapability(userId, teamId, "EDIT_TEAM");
+  }
+  async archive(userId: string, teamId: string) {
+    const record = await this.lifecycle.get(teamId);
+    if (!record) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found");
+    if (record.createdByUserId !== userId && !(await this.platformAdmin.isPlatformAdmin(userId))) {
+      throw new AppError(
+        403,
+        "TEAM_OWNER_OR_ADMIN_REQUIRED",
+        "Team creator or App Admin access required",
+      );
+    }
+    if (record.status === "ARCHIVED") return { ok: true };
+    await this.lifecycle.archive(teamId);
+    return { ok: true };
   }
 
-  async rosterCandidates(userId: string, teamId: string) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_ROSTER');
-    return this.rosterRepo.listCandidates(teamId);
+  async addPlayer(userId: string, teamId: string, targetUserId: string) {
+    await this.requireCapability(userId, teamId, "MANAGE_ROSTER");
+    return this.repository.addPlayer(teamId, targetUserId);
   }
 
-  async addPlayer(userId: string, teamId: string, input: TeamPlayerCreateInput, requestId: string) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_ROSTER');
-    return this.rosterRepo.addPlayer(userId, teamId, input, requestId);
+  async removePlayer(userId: string, teamId: string, targetUserId: string) {
+    await this.requireCapability(userId, teamId, "MANAGE_ROSTER");
+    const targetAccess = await this.repository.access(teamId, targetUserId);
+    if (targetAccess?.responsibility === "COACH") {
+      throw new AppError(
+        409,
+        "COACH_REMOVE_FORBIDDEN",
+        "Transfer Coach responsibility before removing this player",
+      );
+    }
+    await this.repository.removePlayer(teamId, targetUserId);
+    return { ok: true };
   }
 
-  async removePlayer(userId: string, teamId: string, teamPlayerId: string, requestId: string) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_ROSTER');
-    return this.rosterRepo.removePlayer(userId, teamId, teamPlayerId, requestId);
-  }
-
-  async listAssistants(userId: string, teamId: string) {
-    await this.requireCoach(userId, teamId);
-    return this.authority.listAssistants(teamId);
-  }
-
-  async appointAssistant(
+  async assignAssistant(
     userId: string,
     teamId: string,
-    input: TeamAssistantDelegationInput,
-    requestId: string,
+    targetUserId: string,
+    capabilities: readonly TeamCapabilityInput[],
   ) {
-    await this.requireCoach(userId, teamId);
-    return this.authority.appointAssistant(userId, teamId, input, requestId);
+    await this.requireDirectCoach(userId, teamId);
+    if (userId === targetUserId) {
+      throw new AppError(
+        409,
+        "ASSISTANT_SELF_FORBIDDEN",
+        "Coach cannot assign themselves as Assistant",
+      );
+    }
+    await this.repository.assignAssistant(teamId, targetUserId, capabilities, userId);
+    return { ok: true };
   }
 
-  async revokeAssistant(
-    userId: string,
-    teamId: string,
-    responsibilityId: string,
-    requestId: string,
-  ) {
-    await this.requireCoach(userId, teamId);
-    return this.authority.revokeAssistant(userId, teamId, responsibilityId, requestId);
+  async revokeAssistant(userId: string, teamId: string, targetUserId: string) {
+    await this.requireDirectCoach(userId, teamId);
+    await this.repository.revokeAssistant(teamId, targetUserId);
+    return { ok: true };
   }
 
-  async createLineup(userId: string, teamId: string, input: TeamLineupCreateInput) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_LINEUP');
-    return this.repo.createLineup(userId, teamId, input);
+  async currentLineup(userId: string, teamId: string) {
+    await this.requireCapability(userId, teamId, "MANAGE_LINEUP");
+    return this.repository.getCurrentLineup(teamId);
   }
 
-  async updateLineup(
-    userId: string,
-    teamId: string,
-    lineupId: string,
-    input: TeamLineupUpdateInput,
-  ) {
-    await this.requireTeamCapability(userId, teamId, 'MANAGE_LINEUP');
-    return this.repo.updateLineup(userId, teamId, lineupId, input);
+  async saveCurrentLineup(userId: string, teamId: string, input: TeamLineupInput) {
+    await this.requireCapability(userId, teamId, "MANAGE_LINEUP");
+    this.requireFormatConsistency(input);
+
+    const rosterIds = new Set(await this.repository.listActivePlayerIds(teamId));
+    const assigned = new Set<string>();
+
+    for (const slot of input.slots) {
+      if (!slot.teamPlayerId) continue;
+      if (!rosterIds.has(slot.teamPlayerId)) {
+        throw new AppError(
+          400,
+          "LINEUP_PLAYER_NOT_ON_ROSTER",
+          "Lineup slots may only use active Team players",
+        );
+      }
+      if (assigned.has(slot.teamPlayerId)) {
+        throw new AppError(
+          400,
+          "LINEUP_PLAYER_DUPLICATE",
+          "A player cannot occupy more than one lineup slot",
+        );
+      }
+      assigned.add(slot.teamPlayerId);
+    }
+
+    if (input.published) {
+      const completeStarters = input.slots.every(
+        (slot) => slot.isStarter && Boolean(slot.teamPlayerId),
+      );
+      if (!completeStarters) {
+        throw new AppError(
+          400,
+          "LINEUP_PUBLISH_INCOMPLETE",
+          "Assign every starter before publishing the lineup",
+        );
+      }
+    }
+
+    return this.repository.saveCurrentLineup(userId, teamId, input);
   }
 
   async createChallenge(userId: string, input: TeamChallengeCreateInput) {
     if (input.challengerTeamId === input.challengedTeamId) {
-      throw new AppError(400, 'TEAM_CHALLENGE_SELF', 'A team cannot challenge itself.');
+      throw new AppError(400, "TEAM_CHALLENGE_SELF", "A Team cannot challenge itself");
     }
-    await this.requireTeamCapability(userId, input.challengerTeamId, 'CREATE_CHALLENGE');
-    return this.repo.createChallenge(userId, input);
+    await this.requireCapability(userId, input.challengerTeamId, "CREATE_CHALLENGE");
+    if (!(await this.lifecycle.isActive(input.challengedTeamId))) {
+      throw new AppError(404, "TEAM_NOT_FOUND", "Challenged Team not found");
+    }
+    if (input.placeId) {
+      if (!this.pitch) {
+        throw new AppError(503, "PITCH_VALIDATION_UNAVAILABLE", "Pitch validation is unavailable");
+      }
+      await this.pitch.getApproved(input.placeId);
+    }
+    return this.repository.createChallenge(userId, input);
   }
 
-  async incomingChallenges(userId: string, limit = 30) {
-    const teamIds = await this.authorizedTeamIds(userId, 'RESPOND_CHALLENGE');
-    return this.repo.listIncomingChallenges(teamIds, Math.min(limit, 100));
+  incoming(userId: string, limit = 30) {
+    return this.repository.listIncoming(userId, Math.min(Math.max(limit, 1), 100));
   }
 
-  async outgoingChallenges(userId: string, limit = 30) {
-    const teamIds = await this.authorizedTeamIds(userId, 'CREATE_CHALLENGE');
-    return this.repo.listOutgoingChallenges(teamIds, Math.min(limit, 100));
+  outgoing(userId: string, limit = 30) {
+    return this.repository.listOutgoing(userId, Math.min(Math.max(limit, 1), 100));
   }
 
-  async acceptChallenge(userId: string, challengeId: string) {
-    const teamIds = await this.authorizedTeamIds(userId, 'RESPOND_CHALLENGE');
-    return this.repo.acceptChallenge(userId, challengeId, teamIds);
+  async challenge(userId: string, challengeId: string) {
+    const challenge = await this.repository.getChallengeForUser(challengeId, userId);
+    if (!challenge) throw new AppError(404, "TEAM_CHALLENGE_NOT_FOUND", "Challenge not found");
+    return challenge;
   }
 
-  async declineChallenge(userId: string, challengeId: string) {
-    const teamIds = await this.authorizedTeamIds(userId, 'RESPOND_CHALLENGE');
-    return this.repo.declineChallenge(userId, challengeId, teamIds);
+  async accept(userId: string, challengeId: string) {
+    return this.transitionChallenge(userId, challengeId, "ACCEPTED");
   }
 
-  async cancelChallenge(userId: string, challengeId: string) {
-    const teamIds = await this.authorizedTeamIds(userId, 'CREATE_CHALLENGE');
-    return this.repo.cancelChallenge(userId, challengeId, teamIds);
+  async decline(userId: string, challengeId: string) {
+    return this.transitionChallenge(userId, challengeId, "DECLINED");
   }
 
-  async games(userId: string, limit = 30) {
-    const teamIds = await this.authorizedTeamIds(userId);
-    return this.repo.listGames(teamIds, Math.min(limit, 100));
+  async cancel(userId: string, challengeId: string) {
+    const challenge = await this.requireChallenge(challengeId);
+    await this.requireCapability(userId, challenge.challengerTeamId, "CREATE_CHALLENGE");
+    if (challenge.status === "CANCELLED") return challenge;
+    if (challenge.status !== "PENDING") {
+      throw new AppError(
+        409,
+        "TEAM_CHALLENGE_NOT_PENDING",
+        "Only a pending challenge can be cancelled",
+      );
+    }
+    const updated = await this.repository.cancelChallenge(challengeId);
+    if (!updated) {
+      throw new AppError(
+        409,
+        "TEAM_CHALLENGE_STATE_CHANGED",
+        "Challenge state changed; refresh and try again",
+      );
+    }
+    return updated;
   }
 
   async messages(userId: string, challengeId: string) {
-    const teamIds = await this.authorizedTeamIds(userId);
-    return this.repo.listMessages(challengeId, teamIds);
+    await this.requireChallengeCoordination(userId, challengeId);
+    return this.repository.listMessages(challengeId);
   }
 
-  async createMessage(userId: string, challengeId: string, input: TeamChallengeMessageCreateInput) {
-    const teamIds = await this.authorizedTeamIds(userId, 'MESSAGE_CHALLENGE');
-    return this.repo.createMessage(userId, challengeId, teamIds, input);
+  async createMessage(userId: string, challengeId: string, body: string) {
+    await this.requireChallengeCoordination(userId, challengeId);
+    return this.repository.createMessage(challengeId, userId, body);
   }
 
-  private async requireCommunityCapability(
-    userId: string,
-    communityId: string,
-    capability: TeamCapability,
-  ) {
-    const access = await this.repo.getCommunityCoachAccess(userId, communityId);
-    if (!access || !legacyTeamRoleHasCapability(access.role, capability)) {
-      throw new AppError(403, 'TEAM_COACH_REQUIRED', 'Coach access required for this HOOMA.');
-    }
-    return access;
+  games(userId: string, limit = 30) {
+    return this.repository.listGames(userId, Math.min(Math.max(limit, 1), 100));
   }
 
-  private async requireTeamCapability(userId: string, teamId: string, capability: TeamCapability) {
-    const access = await this.authority.get(userId, teamId);
-    if (!access || !teamAuthorityHasCapability(access, capability)) {
-      throw new AppError(404, 'TEAM_NOT_FOUND', 'Team not found.');
-    }
-    return access;
+  async game(userId: string, gameId: string) {
+    const game = await this.repository.getGame(gameId, userId);
+    if (!game) throw new AppError(404, "TEAM_GAME_NOT_FOUND", "Team game not found");
+    return game;
   }
 
-  private async requireAnyTeamCapability(
+  async requireCapability(
     userId: string,
     teamId: string,
-    capabilities: TeamCapability[],
+    capability: TeamCapabilityInput,
+  ): Promise<void> {
+    const access = await this.repository.access(teamId, userId);
+    if (!access) throw new AppError(404, "TEAM_NOT_FOUND", "Team not found");
+    if (!this.accessHasCapability(access, capability)) {
+      throw new AppError(403, "TEAM_CAPABILITY_REQUIRED", `Team capability ${capability} required`);
+    }
+  }
+
+  private requireFormatConsistency(input: TeamLineupInput): void {
+    const expectedPlayers = FOOTBALL_FORMAT_PLAYER_COUNTS[input.matchFormat];
+    const outfieldPlayers = input.formation
+      .split("-")
+      .map(Number)
+      .reduce((total, count) => total + count, 0);
+
+    if (outfieldPlayers !== expectedPlayers - 1 || input.slots.length !== expectedPlayers) {
+      throw new AppError(
+        400,
+        "LINEUP_FORMAT_MISMATCH",
+        `Formation and slots must match the selected ${expectedPlayers}v${expectedPlayers} format`,
+      );
+    }
+  }
+
+  private accessHasCapability(access: TeamAccessRecord, capability: TeamCapabilityInput): boolean {
+    const communityCoach = access.communityRole === "FOUNDER" || access.communityRole === "COACH";
+    return (
+      communityCoach ||
+      directResponsibilityHasCapability(access.responsibility, access.grants, capability)
+    );
+  }
+
+  private async hasCapability(
+    userId: string,
+    teamId: string,
+    capability: TeamCapabilityInput,
+  ): Promise<boolean> {
+    const access = await this.repository.access(teamId, userId);
+    return Boolean(access && this.accessHasCapability(access, capability));
+  }
+
+  private async requireChallengeCoordination(userId: string, challengeId: string): Promise<void> {
+    const challenge = await this.requireChallenge(challengeId);
+    const authorized =
+      (await this.hasCapability(userId, challenge.challengerTeamId, "RESPOND_TO_CHALLENGE")) ||
+      (await this.hasCapability(userId, challenge.challengedTeamId, "RESPOND_TO_CHALLENGE"));
+    if (!authorized) throw new AppError(404, "TEAM_CHALLENGE_NOT_FOUND", "Challenge not found");
+    if (challenge.status !== "ACCEPTED") {
+      throw new AppError(
+        409,
+        "TEAM_CHALLENGE_COORDINATION_NOT_OPEN",
+        "Challenge coordination opens only after acceptance",
+      );
+    }
+  }
+
+  private async transitionChallenge(
+    userId: string,
+    challengeId: string,
+    nextStatus: "ACCEPTED" | "DECLINED",
   ) {
-    const access = await this.authority.get(userId, teamId);
-    if (
-      !access ||
-      !capabilities.some((capability) => teamAuthorityHasCapability(access, capability))
-    ) {
-      throw new AppError(404, 'TEAM_NOT_FOUND', 'Team not found.');
+    const challenge = await this.requireChallenge(challengeId);
+    await this.requireCapability(userId, challenge.challengedTeamId, "RESPOND_TO_CHALLENGE");
+    if (challenge.status === nextStatus) return challenge;
+    if (challenge.status !== "PENDING") {
+      throw new AppError(
+        409,
+        "TEAM_CHALLENGE_NOT_PENDING",
+        "Only a pending challenge can be answered",
+      );
     }
-    return access;
+    const updated =
+      nextStatus === "ACCEPTED"
+        ? await this.repository.acceptChallenge(challengeId)
+        : await this.repository.declineChallenge(challengeId);
+    if (!updated) {
+      throw new AppError(
+        409,
+        "TEAM_CHALLENGE_STATE_CHANGED",
+        "Challenge state changed; refresh and try again",
+      );
+    }
+    return updated;
   }
 
-  private async requireCoach(userId: string, teamId: string) {
-    const access = await this.authority.get(userId, teamId);
-    if (!access || access.role !== 'COACH') {
-      throw new AppError(403, 'TEAM_COACH_REQUIRED', 'Coach access required for this Team.');
-    }
-    return access;
+  private async requireChallenge(challengeId: string) {
+    const challenge = await this.repository.getChallenge(challengeId);
+    if (!challenge) throw new AppError(404, "TEAM_CHALLENGE_NOT_FOUND", "Challenge not found");
+    return challenge;
   }
 
-  private async authorizedTeamIds(userId: string, capability?: TeamCapability) {
-    const access = await this.authority.list(userId);
-    return access
-      .filter((item) => !capability || teamAuthorityHasCapability(item, capability))
-      .map((item) => item.teamId);
+  private async requireDirectCoach(userId: string, teamId: string): Promise<void> {
+    const access = await this.repository.access(teamId, userId);
+    if (!access || access.responsibility !== "COACH") {
+      throw new AppError(403, "TEAM_COACH_REQUIRED", "Direct Team Coach responsibility required");
+    }
   }
 }

@@ -1,168 +1,333 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import process from 'node:process';
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
 
 const root = process.cwd();
-const failures = [];
-
-function walk(directory, predicate) {
-  const output = [];
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (['node_modules', 'dist', '.git', 'coverage'].includes(entry.name)) continue;
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) output.push(...walk(fullPath, predicate));
-    else if (predicate(fullPath)) output.push(fullPath);
-  }
-  return output;
-}
-
-function rel(file) {
-  return path.relative(root, file).split(path.sep).join('/');
-}
-
-function fail(file, rule, detail) {
-  failures.push(`${rel(file)}: ${rule}${detail ? ` (${detail})` : ''}`);
-}
-
-const textExtensions = new Set([
-  '.cjs',
-  '.css',
-  '.env',
-  '.example',
-  '.html',
-  '.js',
-  '.json',
-  '.md',
-  '.mjs',
-  '.prisma',
-  '.sql',
-  '.toml',
-  '.ts',
-  '.tsx',
-  '.txt',
-  '.yml',
-  '.yaml',
-]);
-
-const legacyProductToken = String.fromCharCode(103, 111, 111, 108);
-const legacyProductPattern = new RegExp(`(^|[^a-z0-9])${legacyProductToken}($|[^a-z0-9])`, 'i');
-function hasLegacyProductIdentifier(value) {
-  return legacyProductPattern.test(value);
-}
-
-const repositoryFiles = walk(root, () => true);
-for (const file of repositoryFiles) {
-  if (hasLegacyProductIdentifier(rel(file))) {
-    fail(file, 'legacy product identifier in path', 'HOOMA is the only active product identity');
-  }
-}
-
-const repositoryTextFiles = repositoryFiles.filter((file) => {
-  const base = path.basename(file);
-  if (base.startsWith('.env')) return true;
-  return textExtensions.has(path.extname(file).toLowerCase());
-});
-for (const file of repositoryTextFiles) {
-  const source = fs.readFileSync(file, 'utf8');
-  if (hasLegacyProductIdentifier(source)) {
-    fail(file, 'legacy product identifier', 'HOOMA is the only active product identity');
-  }
-}
-
-const runtimeFiles = [
-  ...walk(path.join(root, 'apps'), (file) => /\.(?:ts|tsx|js|mjs|json)$/.test(file)),
-  ...walk(path.join(root, 'packages'), (file) => /\.(?:ts|tsx|js|mjs|json|prisma)$/.test(file)),
-];
-
-const forbiddenRuntimeTerms = [
-  { name: 'Stripe runtime rail', pattern: /\bstripe\b/i },
-  { name: 'Flouci runtime rail', pattern: /\bflouci\b/i },
-  { name: 'Solana runtime rail', pattern: /\bsolana\b/i },
-  { name: 'TON runtime rail', pattern: /\btonconnect\b|\/ton(?:\/|['"`?])/i },
-  { name: 'Wallet Pay runtime rail', pattern: /\bwallet\s*pay\b|\bwalletpay\b/i },
-];
-
-for (const file of runtimeFiles) {
-  const source = fs.readFileSync(file, 'utf8');
-  for (const rule of forbiddenRuntimeTerms) {
-    if (rule.pattern.test(source)) fail(file, rule.name, 'not part of Cash + Telegram Stars V1');
-  }
-  if (/!important\b/.test(source))
-    fail(file, 'forbidden !important', 'use the design tokens/cascade');
-  if (/z-\[\d+\]/.test(source))
-    fail(file, 'arbitrary numeric z-index', 'use semantic layer classes from the design system');
-}
-
-const miniappFiles = walk(path.join(root, 'apps/miniapp/src'), (file) =>
-  /\.(?:ts|tsx)$/.test(file),
+const ignored = new Set(["node_modules", "dist", "coverage", ".git"]);
+const sourceExtensions = new Set([".ts", ".tsx", ".js", ".mjs"]);
+const violations = [];
+const legacyApplicationHttpImports = new Map(
+  [
+    "apps/api/src/modules/communities/application/community.service.ts",
+    "apps/api/src/modules/gamers/application/gamer-match.service.ts",
+    "apps/api/src/modules/gamers/application/gamer.service.ts",
+    "apps/api/src/modules/identity/application/identity.service.ts",
+    "apps/api/src/modules/pitch/application/approved-pitch.reader.ts",
+    "apps/api/src/modules/pitch/application/pitch-moderation.service.ts",
+    "apps/api/src/modules/pitch/application/pitch-owner.service.ts",
+    "apps/api/src/modules/places/application/place.service.ts",
+    "apps/api/src/modules/platform-admin/application/platform-admin.service.ts",
+    "apps/api/src/modules/play/application/play.service.ts",
+    "apps/api/src/modules/teams/application/team.service.ts",
+    "apps/api/src/modules/whistle/application/whistle.service.ts",
+  ].map((file) => [file, new Set(["../../../http/errors/app-error.js"])]),
 );
-for (const file of miniappFiles) {
-  if (rel(file) === 'apps/miniapp/src/shared/api/http-client.ts') continue;
-  if (/\bfetch\s*\(/.test(fs.readFileSync(file, 'utf8'))) {
-    fail(file, 'scattered fetch', 'use shared/api/http-client.ts');
-  }
+const hardenedApplicationImports = new Map(
+  [
+    ["teams/application/team.service.ts", ["../../communities/application/community.service.js"]],
+    [
+      "events/application/event.service.ts",
+      [
+        "../../communities/application/community.service.js",
+        "../../places/application/place.service.js",
+      ],
+    ],
+    ["pitch/application/pitch-owner.service.ts", ["../../places/application/place.repository.js"]],
+    ["gear-up/application/gear-up.service.ts", ["../../places/application/place.repository.js"]],
+    [
+      "gear-up/application/gear-up-product.service.ts",
+      ["../../places/application/place.repository.js"],
+    ],
+    [
+      "gear-up/application/gear-up-product-media.service.ts",
+      ["../../places/application/place.repository.js"],
+    ],
+    [
+      "whistle/application/whistle.service.ts",
+      [
+        "../../communities/application/community.service.js",
+        "../../events/application/event.service.js",
+        "../../gamers/application/gamer.service.js",
+        "../../notifications/application/user-notification.service.js",
+        "../../rides/application/ride.service.js",
+      ],
+    ],
+  ].map(([file, specifiers]) => [`apps/api/src/modules/${file}`, new Set(specifiers)]),
+);
+const importSpecifierPattern = /\bimport\b(?:[\s\S]*?\bfrom\s*)?["']([^"']+)["']/g;
+
+const auditOwnerPaths = new Set([
+  "apps/api/src/modules/audit/infrastructure/prisma-audit-writer.ts",
+  "apps/api/src/modules/audit/infrastructure/prisma-audit-reader.ts",
+]);
+const auditPersistenceAccessPattern =
+  /(?:\b[\w$]+|\))\s*\.\s*auditLog\s*\.\s*(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany|findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|aggregate|groupBy)\s*\(/g;
+
+function maskNonCode(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => " ".repeat(match.length))
+    .replace(/\/\/[^\r\n]*/g, (match) => " ".repeat(match.length))
+    .replace(/(["'\x60])(?:\\[\s\S]|(?!\1)[\s\S])*\1/g, (match) => " ".repeat(match.length));
 }
 
-const apiModuleFiles = walk(path.join(root, 'apps/api/src/modules'), (file) => /\.ts$/.test(file));
-for (const file of apiModuleFiles) {
-  const relative = rel(file);
-  if (relative.includes('/infrastructure/')) continue;
-  const source = fs.readFileSync(file, 'utf8');
-  if (/@hooma\/database|@prisma\/client|\bPrismaClient\b/.test(source)) {
-    fail(file, 'database dependency outside infrastructure', 'use a repository port');
-  }
+function findAuditPersistenceAccesses(source) {
+  const masked = maskNonCode(source);
+  return [...masked.matchAll(auditPersistenceAccessPattern)].map((match) => {
+    const line = masked.slice(0, match.index).split("\n").length;
+    const end = match.index + match[0].length;
+    return {
+      line,
+      operation: match[1],
+      source: source.slice(match.index, end).replace(/\s+/g, " ").trim(),
+    };
+  });
 }
 
-for (const packageFile of walk(root, (file) => path.basename(file) === 'package.json')) {
-  const pkg = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-  for (const section of [
-    'dependencies',
-    'devDependencies',
-    'peerDependencies',
-    'optionalDependencies',
-  ]) {
-    for (const [name, version] of Object.entries(pkg[section] ?? {})) {
-      if (version === 'latest') fail(packageFile, 'unpinned dependency', `${name}=latest`);
+async function walk(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    if (ignored.has(entry.name)) continue;
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await walk(absolute)));
+    else files.push(absolute);
+  }
+  return files;
+}
+
+function relative(file) {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+function forbid(file, source, pattern, reason) {
+  if (pattern.test(source)) violations.push(`${relative(file)}: ${reason}`);
+}
+function getImportSpecifiers(source) {
+  return [...source.matchAll(importSpecifierPattern)].map((match) => match[1]);
+}
+function isHttpTransportImport(specifier) {
+  return /^(?:\.\.\/)+http\//.test(specifier) || specifier.includes("apps/api/src/http/");
+}
+function resolveRepositoryImport(file, specifier) {
+  if (specifier.startsWith(".")) {
+    return relative(path.resolve(path.dirname(file), specifier));
+  }
+  if (specifier.startsWith("apps/api/src/modules/")) return specifier;
+  return null;
+}
+function isForeignInfrastructureImport(rel, file, specifier) {
+  const source = rel.match(/^apps\/api\/src\/modules\/([^/]+)\/(?:application|domain)\//);
+  if (!source) return false;
+  const resolved = resolveRepositoryImport(file, specifier);
+  const target = resolved?.match(/^apps\/api\/src\/modules\/([^/]+)\/infrastructure\//);
+  return Boolean(target && target[1] !== source[1]);
+}
+
+for (const file of await walk(root)) {
+  const rel = relative(file);
+  if (!sourceExtensions.has(path.extname(file))) continue;
+  const source = await readFile(file, "utf8");
+
+  if (
+    (rel.startsWith("apps/api/src/") || rel.startsWith("scripts/")) &&
+    !auditOwnerPaths.has(rel)
+  ) {
+    for (const access of findAuditPersistenceAccesses(source)) {
+      violations.push(
+        `${rel}:${access.line}: foreign direct Audit persistence access "${access.source}"; use the application AuditWriter/AuditReader seam`,
+      );
     }
   }
+
+  const forbiddenApplicationImports = hardenedApplicationImports.get(rel);
+  if (forbiddenApplicationImports) {
+    for (const specifier of getImportSpecifiers(source)) {
+      if (forbiddenApplicationImports.has(specifier)) {
+        violations.push(
+          `${rel}: must use its narrow application capability instead of ${specifier}`,
+        );
+      }
+    }
+  }
+  if (rel === "apps/api/src/modules/gear-up/infrastructure/prisma-gear-up.repository.ts") {
+    forbid(
+      file,
+      source,
+      /\btx\s*\.\s*place\s*\.\s*(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\s*\(/,
+      "Gear Up must delegate canonical Place writes to the Places-owned persistence boundary",
+    );
+  }
+
+  if (rel.startsWith("apps/web/") || rel.startsWith("apps/telegram/")) {
+    forbid(
+      file,
+      source,
+      /@hooma\/database|@prisma\/client/,
+      "frontend must not import database code",
+    );
+  }
+
+  if (rel.startsWith("apps/telegram/src/")) {
+    violations.push(
+      `${rel}: Telegram is the /telegram entry of the universal HOOMA frontend; do not create a second Telegram product source tree`,
+    );
+  }
+
+  if (/^apps\/web\/src\/(teams|events)\//.test(rel)) {
+    violations.push(
+      `${rel}: canonical Teams and Events/Play frontends belong in @hooma/frontend, not the app shell`,
+    );
+  }
+
+  if (rel.startsWith("apps/web/src/")) {
+    forbid(
+      file,
+      source,
+      /["'`]\/api\/(?:public\/v1|v1)\//,
+      "product API calls must use the single @hooma/frontend API client",
+    );
+  }
+
+  if (/^apps\/api\/src\/modules\/[^/]+\/domain\//.test(rel)) {
+    forbid(
+      file,
+      source,
+      /express|@hooma\/database|@prisma\/client/,
+      "domain layer must be transport and persistence independent",
+    );
+  }
+  if (/^apps\/api\/src\/modules\/[^/]+\/application\//.test(rel)) {
+    forbid(file, source, /from ["']express["']/, "application layer must not depend on Express");
+  }
+  if (/^apps\/api\/src\/modules\/[^/]+\/(application|domain)\//.test(rel)) {
+    const importSpecifiers = getImportSpecifiers(source);
+    const allowedLegacyImports = legacyApplicationHttpImports.get(rel);
+    const forbiddenHttpImports = importSpecifiers.filter(
+      (specifier) => isHttpTransportImport(specifier) && !allowedLegacyImports?.has(specifier),
+    );
+    if (forbiddenHttpImports.length > 0) {
+      violations.push(`${rel}: application/domain layer must not import API HTTP transport`);
+    }
+    const forbiddenInfrastructureImports = importSpecifiers.filter((specifier) =>
+      isForeignInfrastructureImport(rel, file, specifier),
+    );
+    if (forbiddenInfrastructureImports.length > 0) {
+      violations.push(
+        `${rel}: application/domain layer must not import another domain's infrastructure`,
+      );
+    }
+  }
+  if (/^apps\/api\/src\/modules\/[^/]+\/http\//.test(rel)) {
+    forbid(
+      file,
+      source,
+      /@hooma\/database|@prisma\/client/,
+      "HTTP layer must not access persistence directly",
+    );
+  }
+
+  if (rel.startsWith("apps/api/src/modules/places/")) {
+    forbid(file, source, /modules\/pitch|\.\.\/\.\.\/pitch\//, "Places must not depend on Pitch");
+    forbid(
+      file,
+      source,
+      /modules\/platform-admin|\.\.\/\.\.\/platform-admin\//,
+      "Places must not depend on Platform Admin application code",
+    );
+    forbid(file, source, /@hooma\/contracts\/pitch/, "Places must not depend on Pitch contracts");
+    forbid(
+      file,
+      source,
+      /@hooma\/contracts\/platform-admin/,
+      "Places must not depend directly on Platform Admin contracts",
+    );
+  }
+
+  if (rel.startsWith("apps/api/src/modules/pitch/")) {
+    forbid(
+      file,
+      source,
+      /modules\/platform-admin|\.\.\/\.\.\/platform-admin\//,
+      "Pitch must not depend on Platform Admin application code",
+    );
+    forbid(
+      file,
+      source,
+      /places\/infrastructure\//,
+      "Pitch must use the explicit Places boundary, not Places infrastructure",
+    );
+  }
+
+  if (/^apps\/api\/src\/modules\/(places|pitch)\//.test(rel)) {
+    forbid(
+      file,
+      source,
+      /@hooma\/contracts\/platform-management/,
+      "Places and Pitch must not depend on the legacy shared platform-management contract",
+    );
+  }
+
+  if (rel.startsWith("packages/frontend/src/")) {
+    forbid(
+      file,
+      source,
+      /@hooma\/contracts\/platform-management|places\/platform-management-api/,
+      "frontend must not depend on the removed platform-management contract or client",
+    );
+  }
+
+  if (rel.startsWith("packages/frontend/src/pitch/")) {
+    forbid(
+      file,
+      source,
+      /places\/platform-management-api|@hooma\/contracts\/platform-management/,
+      "Pitch frontend must use Pitch-owned contracts and API client",
+    );
+  }
+
+  if (rel.startsWith("packages/frontend/src/places/")) {
+    forbid(
+      file,
+      source,
+      /@hooma\/contracts\/platform-management/,
+      "Places frontend must use Place/Pitch domain contracts instead of platform-management",
+    );
+  }
+
+  if (rel.startsWith("apps/worker/") && /apps\/api\/src\/.*\/http\//.test(source)) {
+    violations.push(`${rel}: worker must not import API HTTP controllers/routes`);
+  }
+
+  if (rel.startsWith("packages/ui/src/")) {
+    forbid(
+      file,
+      source,
+      /@hooma\/(?:frontend|database|contracts)|@prisma\/client/,
+      "UI package must stay domain-neutral presentation; the application shell composes domain data",
+    );
+    forbid(
+      file,
+      source,
+      /from\s+["'][^"']*apps\/(?:api|web|worker)\//,
+      "UI package must not import application source",
+    );
+  }
 }
 
-const appRouterPath = path.join(root, 'apps/miniapp/src/App.tsx');
-const appRouterSource = fs.readFileSync(appRouterPath, 'utf8');
-if (/^\s*import\s+.+\s+from\s+['"]\.\/pages\//m.test(appRouterSource)) {
-  fail(
-    appRouterPath,
-    'eager Mini App route import',
-    'feature pages must remain route-level lazy imports',
+const canonicalRouterPath = path.join(root, "apps/web/src/app/router/HoomaRouter.tsx");
+try {
+  const canonicalRouter = await readFile(canonicalRouterPath, "utf8");
+  if (!canonicalRouter.includes('path="/telegram"')) {
+    violations.push(
+      "apps/web/src/app/router/HoomaRouter.tsx: canonical route tree must expose the /telegram entry",
+    );
+  }
+} catch {
+  violations.push(
+    "apps/web/src/app/router/HoomaRouter.tsx: canonical universal HOOMA router is missing",
   );
 }
 
-const schemaPath = path.join(root, 'packages/database/prisma/schema.prisma');
-const schema = fs.readFileSync(schemaPath, 'utf8');
-const paymentMethodEnum = schema.match(/enum\s+PaymentMethod\s*\{([\s\S]*?)\}/)?.[1] ?? '';
-const paymentMethods = paymentMethodEnum
-  .split(/\s+/)
-  .map((value) => value.trim())
-  .filter(Boolean);
-if (paymentMethods.join(',') !== 'CASH,TELEGRAM_STARS') {
-  fail(schemaPath, 'unexpected V1 payment method', paymentMethods.join(',') || 'missing enum');
-}
-
-const providerEnum = schema.match(/enum\s+PaymentProvider\s*\{([\s\S]*?)\}/)?.[1] ?? '';
-const providers = providerEnum
-  .split(/\s+/)
-  .map((value) => value.trim())
-  .filter(Boolean);
-if (providers.join(',') !== 'TELEGRAM') {
-  fail(schemaPath, 'unexpected external provider', providers.join(',') || 'missing enum');
-}
-
-if (failures.length) {
-  console.error(`Architecture check failed with ${failures.length} issue(s):`);
-  for (const failure of failures) console.error(`- ${failure}`);
+if (violations.length > 0) {
+  console.error("Architecture check failed:\n" + violations.map((item) => `- ${item}`).join("\n"));
   process.exit(1);
 }
-
-console.log(
-  'Architecture check passed: HOOMA naming and Cash + Telegram Stars boundaries are intact.',
-);
+console.log("Architecture check passed.");

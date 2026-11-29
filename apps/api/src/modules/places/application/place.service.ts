@@ -1,38 +1,126 @@
-import type { PlaceCreateInput } from '@hooma/contracts';
-import { AppError } from '../../../http/errors/app-error.js';
-import type { CommunityService } from '../../communities/application/community.service.js';
-import type { PlaceRepository } from './place-repository.js';
+import { placeUpdateSchema } from "@hooma/contracts/places";
+import type {
+  PlaceOwnershipClaimInput,
+  PlaceSuggestionInput,
+  PlaceUpdateInput,
+} from "@hooma/contracts/places";
+import type { PlatformAdminAccessPort } from "../../../application/platform-admin-access.port.js";
+import { AppError } from "../../../http/errors/app-error.js";
+import {
+  resolvePlaceImageFields,
+  type ExternalPlaceImageResolver,
+} from "./external-place-image-resolver.js";
+import type { PlaceModerationDecision, PlaceRepository } from "./place.repository.js";
 
 export class PlaceService {
   constructor(
-    private readonly repo: PlaceRepository,
-    private readonly communities: CommunityService,
+    private readonly repository: PlaceRepository,
+    private readonly platformAdmin: PlatformAdminAccessPort,
+    private readonly imageResolver: ExternalPlaceImageResolver,
   ) {}
 
-  async list(userId: string, input: { communityId?: string; query?: string; limit?: number }) {
-    if (input.communityId) await this.communities.requireMembership(userId, input.communityId);
-    return this.repo.list(userId, {
-      ...(input.communityId !== undefined ? { communityId: input.communityId } : {}),
-      ...(input.query !== undefined ? { query: input.query } : {}),
-      limit: Math.min(input.limit ?? 50, 100),
-    });
+  listPublic() {
+    return this.repository.listPublic();
   }
 
-  async get(userId: string, placeId: string) {
-    const place = await this.repo.get(userId, placeId);
-    if (!place) throw new AppError(404, 'PLACE_NOT_FOUND', 'Place not found.');
+  async getPublic(placeId: string) {
+    const place = await this.repository.getApproved(placeId);
+    if (!place) throw new AppError(404, "PLACE_NOT_FOUND", "Approved Place not found");
     return place;
   }
 
-  async listUpcomingEvents(userId: string, placeId: string, input: { limit?: number }) {
-    await this.get(userId, placeId);
-    return this.repo.listUpcomingEvents(userId, placeId, {
-      limit: Math.min(input.limit ?? 10, 50),
-    });
+  async getManaged(userId: string, placeId: string) {
+    await this.requireManage(userId, placeId);
+    const place = await this.repository.getManaged(placeId);
+    if (!place) throw new AppError(404, "PLACE_NOT_FOUND", "Place not found");
+    return place;
   }
 
-  async create(userId: string, input: PlaceCreateInput) {
-    if (input.communityId) await this.communities.requireMembership(userId, input.communityId);
-    return this.repo.create(userId, input);
+  async suggest(userId: string, input: PlaceSuggestionInput) {
+    const resolvedInput = await resolvePlaceImageFields(input, this.imageResolver);
+    return this.repository.suggest(userId, resolvedInput);
+  }
+
+  async update(userId: string, placeId: string, input: PlaceUpdateInput) {
+    await this.requireManage(userId, placeId);
+    const metadata = placeUpdateSchema.parse(input);
+    try {
+      return await this.repository.update(placeId, metadata);
+    } catch (error) {
+      if (error instanceof Error && error.message === "PLACE_ALREADY_EXISTS") {
+        throw new AppError(
+          409,
+          "PLACE_ALREADY_EXISTS",
+          "Another canonical Place already matches this identity",
+        );
+      }
+      throw error;
+    }
+  }
+
+  async archive(userId: string, placeId: string) {
+    await this.requireManage(userId, placeId);
+    const place = await this.repository.getManaged(placeId);
+    if (!place) throw new AppError(404, "PLACE_NOT_FOUND", "Place not found");
+    if (place.archivedAt) return { ok: true };
+    await this.repository.archive(placeId);
+    return { ok: true };
+  }
+
+  async claimOwnership(userId: string, placeId: string, input: PlaceOwnershipClaimInput) {
+    const place = await this.repository.getApproved(placeId);
+    if (!place) throw new AppError(404, "PLACE_NOT_FOUND", "Approved Place not found");
+    if (await this.repository.hasVerifiedOwnership(placeId, userId)) {
+      throw new AppError(
+        409,
+        "PLACE_ALREADY_OWNED",
+        "You are already a verified owner of this Place",
+      );
+    }
+    return this.repository.claimOwnership(userId, placeId, input);
+  }
+
+  canManage(placeId: string, userId: string) {
+    return this.repository.canManage(placeId, userId);
+  }
+
+  isVerifiedOwner(placeId: string, userId: string) {
+    return this.repository.hasVerifiedOwnership(placeId, userId);
+  }
+
+  async pendingPlaces(userId: string) {
+    await this.platformAdmin.requirePlatformAdmin(userId);
+    return this.repository.pendingPlaces();
+  }
+
+  async pendingOwnershipClaims(userId: string) {
+    await this.platformAdmin.requirePlatformAdmin(userId);
+    return this.repository.pendingOwnershipClaims();
+  }
+
+  async reviewPlace(userId: string, placeId: string, input: PlaceModerationDecision) {
+    await this.platformAdmin.requirePlatformAdmin(userId);
+    if (!(await this.repository.reviewPlace(userId, placeId, input))) {
+      throw new AppError(409, "PLACE_REVIEW_NOT_PENDING", "This Place review is no longer pending");
+    }
+    return { ok: true };
+  }
+
+  async reviewOwnershipClaim(userId: string, claimId: string, input: PlaceModerationDecision) {
+    await this.platformAdmin.requirePlatformAdmin(userId);
+    if (!(await this.repository.reviewOwnershipClaim(userId, claimId, input))) {
+      throw new AppError(
+        409,
+        "PLACE_OWNERSHIP_REVIEW_NOT_PENDING",
+        "This Place ownership review is no longer pending",
+      );
+    }
+    return { ok: true };
+  }
+
+  private async requireManage(userId: string, placeId: string): Promise<void> {
+    if (await this.repository.canManage(placeId, userId)) return;
+    if (await this.platformAdmin.isPlatformAdmin(userId)) return;
+    throw new AppError(403, "PLACE_MANAGE_FORBIDDEN", "Place owner or App Admin access required");
   }
 }

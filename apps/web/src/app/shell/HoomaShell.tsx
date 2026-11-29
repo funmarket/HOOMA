@@ -1,0 +1,142 @@
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { HoomaAccountHeader, HoomaBottomNav, PRIMARY_NAV_ITEMS } from "@hooma/ui";
+import {
+  clearInteractionNoticeState,
+  readInteractionNotice,
+  resolveCanonicalUserPhotoUrl,
+  useHoomaFrontend,
+} from "@hooma/frontend";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useAccount } from "../../account/AccountProvider";
+import { UserNotificationControl } from "../../notifications/UserNotificationControl";
+import type { TelegramRuntime } from "../../telegram/runtime";
+import { useTelegramBackButton } from "../../telegram/useTelegramBackButton";
+import { buildAccountMenuSections } from "./account-menu-model";
+import { shellPresentationForPath } from "./page-presentation";
+import {
+  navigateWithPageBannerPrefetch,
+  pageBannerPlacementForPath,
+} from "./page-banner-navigation";
+
+export function HoomaShell({
+  children,
+  runtime,
+}: {
+  readonly children: ReactNode;
+  readonly runtime: TelegramRuntime;
+}) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { api, transport } = useHoomaFrontend();
+  const { me, managedTeams, hasPlatformControlAccess, loading, error, refresh } = useAccount();
+  const [interactionNotice, setInteractionNotice] = useState("");
+  useTelegramBackButton(runtime);
+
+  useEffect(() => runtime.connect(), [runtime]);
+
+  const routeNoticeMessage = readInteractionNotice(location.state)?.message ?? "";
+  useEffect(() => {
+    if (!routeNoticeMessage) return;
+    setInteractionNotice(routeNoticeMessage);
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      replace: true,
+      state: clearInteractionNoticeState(location.state),
+    });
+  }, [
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+    routeNoticeMessage,
+  ]);
+
+  useEffect(() => {
+    if (!interactionNotice) return;
+    const timer = window.setTimeout(() => setInteractionNotice(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [interactionNotice]);
+
+  async function signOut() {
+    await api.identity.logout();
+    await refresh();
+    navigate("/");
+  }
+
+  const user = me
+    ? {
+        displayName: me.presentation.displayName,
+        username: me.presentation.username,
+        photoUrl: resolveCanonicalUserPhotoUrl(me.presentation.photoUrl, transport.baseUrl),
+      }
+    : null;
+  const hasTelegramIdentity = Boolean(runtime.initData);
+  const navPathname = location.pathname === "/telegram" ? "/" : location.pathname;
+  useLayoutEffect(() => {
+    const placementId = pageBannerPlacementForPath(navPathname, PRIMARY_NAV_ITEMS);
+    if (placementId) void api.pageBanners.prefetch(placementId).catch(() => undefined);
+  }, [api, navPathname]);
+  const shellPresentation = shellPresentationForPath(location.pathname);
+  const shellError = error && !location.pathname.startsWith("/rides") ? error : null;
+  const accountSections = buildAccountMenuSections({
+    hasManagedTeams: managedTeams.length > 0,
+    hasPlatformControlAccess,
+    onCoachControlRoom: () => navigate("/teams/control"),
+    onSettings: () => navigate("/settings"),
+    onPlatformControlRoom: () => navigate("/admin"),
+  });
+
+  return (
+    <main className={`foundation-shell foundation-shell--${shellPresentation}`}>
+      <HoomaAccountHeader
+        user={user}
+        loading={loading}
+        sections={accountSections}
+        identityAction={{ label: "HOOMA Passport", onSelect: () => navigate("/profile") }}
+        notificationControl={
+          <UserNotificationControl enabled={Boolean(me)} telegramRuntime={hasTelegramIdentity} />
+        }
+        onHome={() =>
+          navigateWithPageBannerPrefetch(
+            "/",
+            PRIMARY_NAV_ITEMS,
+            (placementId) => api.pageBanners.prefetch(placementId),
+            navigate,
+          )
+        }
+        onGuestProfile={() =>
+          navigate(
+            hasTelegramIdentity
+              ? "/profile"
+              : `/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+          )
+        }
+        {...(!hasTelegramIdentity ? { onSignOut: () => void signOut() } : {})}
+      />
+      {interactionNotice ? (
+        <div className="hooma-lane--content">
+          <p className="status success" role="status" aria-live="polite">
+            ✓ {interactionNotice}
+          </p>
+        </div>
+      ) : null}
+      {shellError ? (
+        <div className="hooma-lane--content">
+          <p className="status">{shellError}</p>
+        </div>
+      ) : null}
+      <section className="shell-content">{children}</section>
+      <HoomaBottomNav
+        pathname={navPathname}
+        onNavigate={(href) =>
+          navigateWithPageBannerPrefetch(
+            href,
+            PRIMARY_NAV_ITEMS,
+            (placementId) => api.pageBanners.prefetch(placementId),
+            navigate,
+          )
+        }
+      />
+    </main>
+  );
+}

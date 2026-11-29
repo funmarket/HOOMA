@@ -1,0 +1,107 @@
+import type {
+  EventCreateInput,
+  EventFormationInput,
+  EventUpdateInput,
+  FootballFormatInput,
+} from "@hooma/contracts";
+import type { PublicEvent, PublicEventPage } from "@hooma/contracts/events";
+
+export interface EventPublicListInput {
+  readonly type?: "PLAY" | "WATCH";
+  readonly communityId?: string;
+  readonly placeId?: string;
+  readonly from: Date;
+  readonly limit: number;
+  readonly cursor?: string;
+  readonly viewerUserId?: string;
+}
+
+export interface EventOpenPlayListInput {
+  readonly from: Date;
+  readonly limit: number;
+  readonly cursor?: string;
+}
+
+export interface EventAccessRecord {
+  readonly communityId: string | null;
+  readonly placeId: string | null;
+  readonly type: "PLAY" | "WATCH";
+  readonly playVisibility: "OPEN" | "PRIVATE" | null;
+  readonly playFormat: FootballFormatInput | null;
+  readonly watchKind: "MATCH" | "CULTURAL" | null;
+  readonly createdByUserId: string;
+  readonly status: "PUBLISHED" | "CANCELLED" | "COMPLETED";
+  readonly startsAt: Date;
+  readonly entryFeeMinor: bigint;
+}
+
+export type EventRsvpState = "CONFIRMED" | "WAITLISTED" | "CANCELLED" | "ATTENDED" | "NO_SHOW";
+export type EventPlayerInviteState = "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED";
+
+export interface EventPlayerInviteRecord {
+  readonly id: string;
+  readonly eventId: string;
+  readonly targetUserId: string;
+  readonly invitedByUserId: string;
+  readonly status: EventPlayerInviteState;
+}
+
+export interface FormationRosterPlayer {
+  readonly userId: string;
+  readonly status: "CONFIRMED" | "ATTENDED";
+  readonly presentation: {
+    readonly displayName: string;
+    readonly username: string;
+    readonly photoUrl: string | null;
+  } | null;
+}
+
+export interface EventRepository {
+  listPublic(input: EventPublicListInput): Promise<PublicEventPage>;
+  listOpenPlay(input: EventOpenPlayListInput): Promise<PublicEventPage>;
+  getPublic(eventId: string): Promise<PublicEvent | null>;
+  access(eventId: string): Promise<EventAccessRecord | null>;
+  canAccessPlay(eventId: string, userId: string): Promise<boolean>;
+  getRsvp(eventId: string, userId: string): Promise<{ status: EventRsvpState } | null>;
+  formationRoster(eventId: string): Promise<FormationRosterPlayer[]>;
+  create(userId: string, input: EventCreateInput): Promise<PublicEvent>;
+  update(eventId: string, input: EventUpdateInput): Promise<PublicEvent>;
+  cancel(eventId: string): Promise<unknown>;
+  complete(eventId: string): Promise<PublicEvent | null>;
+  join(
+    eventId: string,
+    userId: string,
+  ): Promise<{ status: "CONFIRMED" | "WAITLISTED"; promotedUserId?: string }>;
+  cancelRsvp(
+    eventId: string,
+    userId: string,
+  ): Promise<{ cancelled: boolean; promotedUserId: string | null }>;
+  listManagedPlayEvents(userId: string): Promise<PublicEvent[]>;
+  upsertPlayerInvite(
+    eventId: string,
+    targetUserId: string,
+    invitedByUserId: string,
+  ): Promise<unknown>;
+  listIncomingPlayerInvites(targetUserId: string): Promise<unknown[]>;
+  listPendingPlayerInvitesForManager(userId: string): Promise<EventPlayerInviteRecord[]>;
+  getPlayerInviteForTarget(
+    inviteId: string,
+    targetUserId: string,
+  ): Promise<EventPlayerInviteRecord | null>;
+  acceptPlayerInvite(
+    inviteId: string,
+    targetUserId: string,
+  ): Promise<{ invite: unknown; rsvp: { status: "CONFIRMED" | "WAITLISTED" } } | null>;
+  declinePlayerInvite(inviteId: string, targetUserId: string): Promise<unknown | null>;
+  createFormation(userId: string, eventId: string, input: EventFormationInput): Promise<unknown>;
+  canViewMemberContent(eventId: string, userId: string): Promise<boolean>;
+  listFormations(eventId: string, includeDrafts: boolean): Promise<unknown>;
+  checkIn(
+    eventId: string,
+    userId: string,
+    latitude?: number | null,
+    longitude?: number | null,
+  ): Promise<unknown>;
+  listChat(eventId: string, userId: string): Promise<unknown | null>;
+  postChat(eventId: string, userId: string, body: string): Promise<unknown | null>;
+}

@@ -1,187 +1,77 @@
-<p align="center">
-  <img src="apps/miniapp/public/brand/hooma-wordmark.png" alt="HOOMA" width="180" />
-</p>
-
 # HOOMA
 
-HOOMA is a Telegram Mini App for football communities: pickup matches, watch events, Fan Hubs, requests, rides, fundraising, team formation, temporary event chat, community administration, and cash-first real-world payments.
+This is `funmarket/HOOMA`. The Web and Telegram application, API, domain packages, and worker start from the `funmarket/HoomaUltimate` reference at `d5ebe0b865b3f78b9a20d0c0f7f2e72e1a0d6046`.
 
-## Current payment scope
+## Fresh Supabase and Vercel setup
 
-HOOMA v1 intentionally supports only:
+- Use the Hooma Supabase project `eimuunbntwjvtnbgcwea`. Use `schema=hooma` on both Postgres URLs to keep application tables outside the default exposed `public` schema. `DATABASE_URL` is for app traffic. `DIRECT_DATABASE_URL` uses a direct or session-mode connection for Prisma deploys.
+- Run `npm run db:migrate:deploy` as a release operation against the empty database. Keep connection strings in the environment that runs the migration. The Vercel build compiles the app and generates Prisma Client.
+- Vercel builds `apps/web/dist` and routes `/api/*` and `/health/*` to the Express function. Set `WEB_ORIGIN` and `TELEGRAM_ORIGIN` to the same HTTPS origin. Keep `TELEGRAM_CONFIGURE_MENU` off in Vercel and configure the bot menu separately.
+- The reference media adapter needs a private Supabase Storage bucket and the full `OBJECT_STORAGE_*` settings. Use the matching `MEDIA_STORAGE_SCOPE` for the environment.
+- The API still needs a reachable TLS Redis-compatible `REDIS_URL` for shared rate limiting and transient Whistle bodies. The reference worker remains a separate process while hosted scheduling is prepared. Verify both dependencies before release.
+- Launch the owner's Telegram account before running the existing `admin:grant` command with `PLATFORM_ADMIN_BOOTSTRAP_TELEGRAM_USER_ID` and the owner's user ID. Vercel function startup does not grant platform roles.
+- Run fresh account and Telegram tests against a protected Vercel preview. Promote only after its readiness endpoint and the launch workflows pass.
 
-- **Cash** for real-world obligations such as match fees, ride shares, and fundraiser contributions.
-- **Telegram Stars** for digital goods and services sold inside Telegram.
-
-There is no card, Stripe, Flouci, TON, Solana, or generic crypto runtime in the current source tree. Future payment rails must be added behind the payment application boundary rather than directly inside Event, Ride, or FundMe code.
-
-## Architecture
-
-```text
-Telegram Mini App / React
-  -> feature pages and hooks
-  -> shared/api/http-client.ts
-  -> /api/v1/*
-  -> HTTP controllers
-  -> application services
-  -> repository interfaces / domain policies
-  -> Prisma repository implementations
-  -> Prisma
-  -> PostgreSQL
-```
-
-The API is an Express + TypeScript service. The Mini App is React + Vite + Tailwind. Shared request contracts live in `@hooma/contracts`. PostgreSQL ownership lives in `@hooma/database`.
-
-See [Architecture](docs/ARCHITECTURE.md), [Engineering Decisions](docs/DECISIONS.md), [Database](docs/DATABASE.md), [Payments](docs/PAYMENTS.md), [Security](docs/SECURITY.md), and [Quality Gates](docs/QUALITY_GATES.md).
-
-## Repository layout
+## Repository topology
 
 ```text
-<repo>/
-├── apps/
-│   ├── api/                 # HTTP, services, domain ports, Prisma adapters
-│   └── miniapp/             # Telegram Mini App React UI
-├── packages/
-│   ├── contracts/           # Zod wire contracts shared by API and UI
-│   └── database/            # Prisma schema, client, seed, migrations
-├── tests/                   # pure/domain tests; DB integration suite grows here
-├── docs/                    # architecture and operations documentation
-├── scripts/                 # release, architecture and bundle gates
-├── .github/workflows/ci.yml
-├── railway.api.json
-└── railway.miniapp.json
+apps/
+  api/
+  web/
+  telegram/
+  worker/
+packages/
+  auth/
+  config/
+  contracts/
+  database/
+  domain/
+  frontend/
+  media-processing/
+  storage/
+  testing/
+  ui/
 ```
 
-Generated output (`node_modules`, `dist`, `*.tsbuildinfo`, coverage) is not source and must not be committed.
+## Mandatory reading before implementation
 
-## Implemented vertical slices
+The project-control documentation is intentionally limited to these eight files:
 
-- Telegram initData authentication and user upsert
-- profile and theme preference
-- community create/join/invite/switch/member/admin/ownership flows
-- Events backbone with Play and Watch extensions
-- RSVP capacity, cash policy, FIFO waitlist sequence, promotion, cancellation
-- cash PaymentIntent, authorized receipt confirmation, void/refund audit history
-- Telegram Stars digital product, invoice, pre-checkout, server webhook settlement, entitlement and refund
-- player/equipment/help Requests with concurrency-safe claims
-- Ride offers, Ride requests, seat matching, paid cash shares, ride lifecycle, live-location TTL, ratings
-- FundMe with derived paid totals, cash contributions, idempotency and funded-state calculation
-- Watch/Fan Hubs, club filtering, distance-gated check-in and venue deals
-- team balancing and drag/drop 5v5, 7v7 and 11v11 formation builder
-- temporary Event chat with cursor pagination and polling UI
-- admin dashboard, payment reconciliation and audit feed
-- Telegram-aware light/dark theme system
-- route-level Mini App code splitting with a build-enforced initial JavaScript budget
+1. `README.md` — repository entry point and document map;
+2. `AGENTS.md` — mandatory execution rules;
+3. `docs/LIVING_BUILD_PLAN.md` — implementation and verification discipline;
+4. `requirements.md` — product behavior and acceptance requirements;
+5. `structure.md` — repository/application architecture and current topology;
+6. `docs/DECISIONS.md` — consolidated architectural/product decisions;
+7. `docs/CANONICAL_MODEL.md` — canonical data and authority model;
+8. `progress.md` — historical implementation/verification evidence and durable progress notes.
 
-The detailed implementation matrix is in [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+Read the relevant parts of those files, then inspect the actual source, current branch HEAD, overlapping work, and relevant runtime/database evidence before editing. Do not recreate retired, duplicate, scoped-plan, status, or standalone ADR Markdown files unless the product owner explicitly changes this eight-document rule.
 
-## Local prerequisites
+## Domain ownership rule
 
-- Node.js 24 (`.nvmrc` is the project baseline; package engines remain compatible with Node 22-24)
-- npm 10+
-- PostgreSQL 16+
-- a Telegram bot token for real Mini App auth/Stars testing
+HOOMA is organized by clean owning domains. Do not create cross-domain monolithic services, repositories, scripts, contracts, frontend clients/stores, or catch-all modules to make implementation faster. Cross-domain workflows must preserve one authoritative owner per concept and use explicit orchestration/ports where composition is required.
 
-Start PostgreSQL:
+This is a scalability and product-performance rule as well as a code-organization rule: unrelated product flows should not be forced to query, lock, validate, cache, load, or rerender together.
 
-```bash
-docker compose up -d postgres
-```
+## Living documentation
 
-Create local configuration:
+Documentation is part of each implementation task. When a task changes product behavior, architecture, canonical data ownership, routes, authorization, persistence, deployment/runtime topology, or current source state, the affected authoritative docs must be updated in that same task.
 
-```bash
-cp .env.example .env
-cp apps/miniapp/.env.example apps/miniapp/.env
-```
+Current authority is intentionally centralized in the eight files above. Put product behavior in `requirements.md`, architecture/current topology in `structure.md`, canonical data/authority in `docs/CANONICAL_MODEL.md`, decisions in `docs/DECISIONS.md`, execution discipline in `AGENTS.md` / `docs/LIVING_BUILD_PLAN.md`, and durable historical evidence in `progress.md`.
 
-Install the committed dependency graph and generate Prisma Client:
+Do not create duplicate architecture, status, roadmap, scoped-plan, or standalone ADR documents when one of the eight authoritative files already owns the subject. In-flight work is evidence to inspect, not canonical product truth.
+
+## First run
 
 ```bash
 npm ci
-npm run architecture:check
-npm run db:generate
-```
-
-`npm run db:validate` requires both `DATABASE_URL` and `DIRECT_DATABASE_URL`.
-
-## Initial migration gate
-
-The repository contains the Prisma-generated `20260816141614_init` migration. It was generated from the checked-in datamodel, reviewed as forward-only SQL, applied to a clean Railway PostgreSQL database over private networking, and verified with `prisma migrate status`.
-
-Validate the committed migration chain with:
-
-```bash
-npm run db:validate
-npm run db:migrate:deploy
-npm run db:migration:check
-```
-
-For later production deployments use only `npm run db:migrate:deploy`. Never use `prisma db push` in production and never edit a migration after it has shipped.
-
-## Development
-
-```bash
+npm run check
 npm run dev
 ```
 
-Default local URLs:
+Local defaults:
 
-- Mini App: `http://localhost:5173`
 - API: `http://localhost:3000`
-- Health: `http://localhost:3000/health`
-
-Local browser development can use the explicit dev auth bypass from the example env files. The API refuses to start in production if `DEV_AUTH_BYPASS=true`.
-
-## Quality and release gates
-
-The normal source gate is:
-
-```bash
-npm run architecture:check
-npm run lint
-npm run typecheck
-npm run test
-npm run format:check
-npm run build
-```
-
-The production Mini App build fails if initial JavaScript exceeds 500 kB raw or any lazy feature chunk exceeds 1 MB raw. Security is also a release gate:
-
-```bash
-npm run security:check
-```
-
-The first-push/deployment gate additionally requires the real migration and environment-backed Prisma validation:
-
-```bash
-npm run db:validate
-npm run db:migration:check
-npm run deploy:preflight
-```
-
-`npm run release:check` is the authoritative clean-install release sequence and is cross-platform.
-
-## Current first-push status
-
-- `package-lock.json`: present and generated by npm.
-- application source gate: passes on the canonical Windows development tree.
-- initial Prisma migration: committed and applied to Railway PostgreSQL; migration status is up to date and repeated deploy is idempotent.
-- dependency security audit: zero vulnerabilities; do not use `npm audit fix --force`.
-
-Rerun `npm run release:check` and `npm run deploy:preflight` with the real deployment environment after every release change.
-
-## Deployment
-
-HOOMA is designed as two Railway services sharing one PostgreSQL database:
-
-1. `@hooma/api` using `railway.api.json`
-2. `@hooma/miniapp` using `railway.miniapp.json`
-
-The API start command deploys committed migrations before starting the server. Telegram secrets live only in Railway/local environment variables, never in GitHub.
-
-See [RAILWAY.md](docs/RAILWAY.md) and [GITHUB.md](docs/GITHUB.md).
-
-## License / ownership
-
-Private application source. Add an explicit license only if/when the project owner chooses one.
+- Web: `http://localhost:5173`
+- Telegram Mini App development surface: follow the current workspace/runtime configuration rather than hard-coding deployment credentials or URLs.

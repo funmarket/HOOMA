@@ -1,0 +1,134 @@
+.watch-section-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+  border-top: 0;
+  font-size: inherit;
+  text-align: initial;
+}
+
+.watch-section-action {
+  min-height: 62px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--hooma-ui-outline);
+  border-radius: var(--hooma-ui-radius-card);
+  color: var(--hooma-ui-text);
+  background: var(--hooma-ui-surface);
+  font-size: var(--hooma-ui-meta);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.watch-section-action:hover {
+  border-color: var(--hooma-ui-outline-hover);
+  background: var(--hooma-ui-surface-raised);
+}
+
+.watch-section-action:focus-visible {
+  outline: 2px solid var(--hooma-ui-accent);
+  outline-offset: 3px;
+}
+
+.watch-section-action.is-active {
+  border-color: color-mix(in srgb, var(--hooma-ui-accent) 55%, transparent);
+  color: var(--hooma-ui-accent);
+  background: color-mix(in srgb, var(--hooma-ui-accent) 7%, var(--hooma-ui-surface));
+}
+
+.watch-section-action__icon {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  color: #a9b0b4;
+}
+
+.watch-section-action__icon path,
+.watch-section-action__icon rect,
+.watch-section-action__icon circle {
+  stroke: currentColor;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: geometricPrecision;
+}
+
+.watch-section-action > span {
+  color: inherit;
+}
+
+.watch-section-utilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.watch-section-action--utility {
+  min-height: 48px;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: var(--hooma-ui-radius-control);
+  color: var(--hooma-ui-text);
+  font-size: var(--hooma-ui-meta);
+  font-weight: 700;
+}
+
+.watch-section-action--utility .watch-section-action__icon {
+  width: 20px;
+  height: 20px;
+  flex-basis: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .watch-section-action {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .watch-section-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .watch-section-actions .watch-section-action {
+    min-height: 58px;
+    gap: 5px;
+    padding: 8px 6px;
+    font-size: var(--hooma-ui-meta);
+  }
+
+  .watch-section-actions .watch-section-action__icon {
+    width: 21px;
+    height: 21px;
+    flex-basis: 21px;
+  }
+
+  .watch-section-utilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+  }
+}
+
+@media (max-width: 430px) {
+  .watch-section-action {
+    min-height: 56px;
+    padding: 8px 5px;
+  }
+
+  .watch-section-action--utility {
+    min-height: 48px;
+    padding: 8px 7px;
+  }
+}

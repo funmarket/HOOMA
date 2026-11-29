@@ -1,79 +1,46 @@
-import type {
-  GamerCardCreateInput,
-  GamerCardUpdateInput,
-  GamerPlatformIdentityProvider,
-  GamerPlayStyle,
-  GamerSocialProvider,
-  GamerVisibility,
-} from '@hooma/contracts';
-
-export type GamerPlatformIdentityRecord = {
-  id: string;
-  provider: GamerPlatformIdentityProvider;
-  label: string | null;
-  handle: string;
-  visibility: GamerVisibility;
-};
-
-export type GamerSocialLinkRecord = {
-  id: string;
-  provider: GamerSocialProvider;
-  label: string | null;
-  url: string;
-  visibility: GamerVisibility;
-};
-
-export type GamerProfileGameRecord = {
-  id: string;
-  slug: string;
-  name: string;
-  logoUrl: string | null;
-  coverUrl: string | null;
-};
-
-export type GamerProfileOwnerRecord = {
-  id: string;
-  username: string | null;
-  displayName: string | null;
-  photoUrl: string | null;
-};
-
 export type GamerProfileRecord = {
   id: string;
   userId: string;
   gameId: string;
-  gamerTag: string;
-  bio: string | null;
-  playStyle: GamerPlayStyle;
+  handle: string;
   openToChallenge: boolean;
-  region: string | null;
-  language: string | null;
-  preferredTimes: string | null;
-  visibility: GamerVisibility;
   createdAt: Date;
   updatedAt: Date;
-  game: GamerProfileGameRecord;
-  owner: GamerProfileOwnerRecord;
-  platformIdentities: GamerPlatformIdentityRecord[];
-  socialLinks: GamerSocialLinkRecord[];
 };
 
-export type GamerProfileCreateResult =
-  | { kind: 'created'; profile: GamerProfileRecord }
-  | { kind: 'game_not_found' }
-  | { kind: 'conflict' };
+export type GamerPublicPresentation = {
+  username: string;
+  displayName: string;
+  photoUrl: string | null;
+};
 
-export type GamerProfileUpdateResult =
-  { kind: 'updated'; profile: GamerProfileRecord } | { kind: 'not_found' };
+export type GamerChallengerSummary = {
+  id: string;
+  handle: string;
+  presentation: GamerPublicPresentation;
+};
+
+export type GamerDiscoverySummary = {
+  id: string;
+  handle: string;
+  openToChallenge: boolean;
+  game: {
+    id: string;
+    slug: string;
+    name: string;
+  };
+  presentation: GamerPublicPresentation;
+};
 
 export interface GamerProfileRepository {
-  createProfile(userId: string, input: GamerCardCreateInput): Promise<GamerProfileCreateResult>;
-  updateProfile(
-    userId: string,
-    profileId: string,
-    input: GamerCardUpdateInput,
-  ): Promise<GamerProfileUpdateResult>;
-  listMine(userId: string): Promise<GamerProfileRecord[]>;
-  getMine(userId: string, profileId: string): Promise<GamerProfileRecord | null>;
-  getPublicProfile(profileId: string): Promise<GamerProfileRecord | null>;
+  getByUserAndGame(userId: string, gameId: string): Promise<GamerProfileRecord | null>;
+  getById(profileId: string): Promise<GamerProfileRecord | null>;
+  listOpenByGame(gameId: string): Promise<GamerChallengerSummary[]>;
+  listDiscoverable(): Promise<GamerDiscoverySummary[]>;
+  upsert(input: {
+    userId: string;
+    gameId: string;
+    handle: string;
+    openToChallenge: boolean;
+  }): Promise<GamerProfileRecord>;
 }

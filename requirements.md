@@ -1,0 +1,1489 @@
+# HOOMA — REQUIREMENTS
+
+Status: **Primary product acceptance contract**
+
+Repository/workspace: `funmarket/HOOMA`
+
+Product name: **HOOMA**
+
+The application, UI, API branding and product language are **HOOMA**. HoomaUltimate is the implementation reference.
+
+This file defines product behavior and acceptance rules. It is not a progress ledger, freeze plan, implementation-order document, or proof that a future feature is already built.
+
+For working rules, read `AGENTS.md` and `docs/LIVING_BUILD_PLAN.md`. Architecture belongs in `structure.md`; canonical data/authority belongs in `docs/CANONICAL_MODEL.md`; architectural decisions belong in `docs/DECISIONS.md`.
+
+---
+
+## 0. Product definition
+
+HOOMA is a football/community activity platform delivered through:
+
+- a normal Web application;
+- a Telegram Mini App delivery surface;
+- one shared API;
+- one shared PostgreSQL database;
+- Redis/Valkey for explicitly transient state;
+- an asynchronous Worker where durable background work is required;
+- S3-compatible object storage for managed media bytes used by current domain-owned media flows and any future generic Media architecture.
+
+The older HOOMA repositories and uploaded historical implementations are read-only donors/reference material. They may inform behavior and visuals, but they do not define the new runtime, schema, migrations, auth architecture, or completion state.
+
+---
+
+# 1. Global product principles
+
+## 1.1 Public first, authentication at the action boundary
+
+Users must be able to browse meaningful privacy-safe public content without signing in.
+
+Authentication is required when a user attempts a protected action such as:
+
+- join;
+- RSVP;
+- create;
+- edit;
+- manage;
+- claim;
+- contribute/pay;
+- challenge;
+- send/read member-private Whistles;
+- access member-private content.
+
+Web guests attempting a protected action must be sent through a validated internal `returnTo` path. Telegram users authenticate through validated Mini App initData rather than the classic Web login flow.
+
+## 1.2 One product, two authentication transports
+
+HOOMA has one canonical User and one business-data source.
+
+Web and Telegram are separate authentication transports into that same product:
+
+```text
+WebCredential/WebSession -> User
+TelegramIdentity         -> User
+```
+
+No heuristic merge is allowed.
+
+## 1.2A Product-owner locked Web/Telegram equivalence
+
+**PRODUCT OWNER LOCK:** Agents may not change or weaken this requirement without explicit Product Owner approval.
+
+Browser HOOMA and Telegram Mini App HOOMA are two delivery/authentication contexts of the **same product implementation**. They must share the same product routes, feature behavior, business rules, canonical records, navigation model, visual design system and API/domain behavior.
+
+Allowed Telegram-specific differences are only host/runtime capabilities that the normal browser does not provide, including validated initData authentication transport, Telegram WebApp lifecycle, safe-area/viewport behavior, BackButton, haptics/native integration and other explicitly adopted Telegram host features.
+
+Telegram must not become a second product frontend, second router/shell, duplicate feature tree, duplicate canonical asset tree, alternate business workflow, or separate backend. A legacy Telegram deployment may exist only as a compatibility/runtime facade into the canonical Web application.
+
+## 1.3 Admin means App Admin only
+
+The word **Admin** is reserved for global application authority only.
+
+Canonical global role:
+
+```text
+PLATFORM_ADMIN
+```
+
+Scoped domains use their own product terminology, such as:
+
+- Founder;
+- Coach;
+- Assistant;
+- Leader;
+- Moderator;
+- Member;
+- Player;
+- Owner.
+
+A Team manager uses the **Coach Control Room**, never a generic Admin Dashboard.
+
+## 1.4 One canonical source of truth per concept
+
+There must be one authoritative owner for each durable concept, including:
+
+- User identity/presentation;
+- HOOMA Community;
+- Team;
+- Event;
+- Place;
+- payment state;
+- ULTRAS group;
+- Gamer squad;
+- Whistle metadata;
+- media metadata.
+
+Different screens may project the same record but must not create competing physical entities or parallel role systems.
+
+## 1.5 Product utility over social-feed mechanics
+
+HOOMA is built around football activity, local community coordination and real-world participation.
+
+Do not introduce permanent follower/feed/engagement mechanics merely to imitate a social network. Shared transient features such as Whistle must keep their explicit product rules and retention boundaries.
+
+---
+
+# 2. Locked navigation and information architecture
+
+## 2.1 Permanent bottom navigation
+
+Exactly:
+
+```text
+Home | Play | Watch | HOOMA | Athletes
+```
+
+`Athletes` is the fifth permanent bottom-navigation item and routes to `/athletes`.
+
+Pitch remains a real standalone product at `/pitch` and a Home gateway. Removing Pitch from permanent bottom navigation does not remove, merge, or deprecate the Pitch domain.
+
+## 2.2 Home gateway
+
+Home contains these six primary product gateways in this exact current order:
+
+```text
+HOOMA | Teams | Pitch | Places | Ride | Requests
+```
+
+The visible Home label is `Places` for canonical Places discovery at `/places`. The source may retain an internal `spots` identifier for that gateway; that internal id does not create a second venue domain and does not make `Spots` the current visible Home label. Watch may still use `Spots` as Watch-owned product language independently.
+
+Gamers, ULTRAS, FundMe and Donations are not separate Home discovery gateways in the current IA. FundMe and Donations live inside the HOOMA Help/Requests family at `/requests/fundme` and `/requests/donations`; their richer domain behavior must still come only from their own authorized slices and must never be faked by frontend-only state.
+
+Ride exposes its Ride-owned gateway and real frontend routes through its current vertical slice. Requests may expose only behavior actually implemented by its Requests-owned slices. FundMe and Donations may expose only behavior actually implemented by their Fundraising- and Donations-owned slices. No Help surface may fake backend completion, listings, matching, claims, contributions, payments or persistence.
+
+## 2.3 HOOMA creation
+
+`/hooma` is the Communities-owned product surface. It creates only canonical HOOMA neighborhood/local Communities through `/hooma/new`.
+
+Teams and future supporter-community domains keep their own creation surfaces. A Team is created from `/teams/new`, where the user selects one eligible HOOMA community context before the Teams-owned create request is submitted. If the user must create that HOOMA first, Teams may send only the bounded `/hooma/new?after=team-create` continuation; successful HOOMA creation returns to `/teams/new?communityId=<created-id>`. Future supporter-community work must ship through its own domain route when authorized.
+
+Do not implement this as one generic database `CommunityType`, one generic creator, or a selector that calls Team or future supporter domains “Community type” options inside the HOOMA page.
+
+After successful creation, the canonical entity is discoverable in its own product feed:
+
+- HOOMA Community -> `/hooma` HOOMA feed;
+- Team -> `/teams` Teams feed.
+
+No flow may duplicate one created entity into another domain merely to make it appear in a feed.
+
+Gamers remains an existing independent product and route family, but it is not offered from the current Home gateway or HOOMA creation surface. FundMe is presented under Requests navigation and served by its independent Fundraising domain; Payments remains separately governed.
+
+## 2.4 Athletes foundation
+
+Athletes is a separate HOOMA-connected sports-community domain inside the existing HOOMA application. It uses canonical `User` identity, its own `AthletesCommunity`, `AthletesMembership` and `AthletesJoinRequest` lifecycle, and its own `/athletes` product routes.
+
+Athletes is not a HOOMA Community subtype, not a Team subtype, not a generic creator option, and not an authorization to create `CommunityKind.ATHLETES`, `CommunityType`, `Community.type`, `GenericMembership`, `GenericCommunity`, `CreateAnythingPage`, `CreationService`, or `createEntity`.
+
+Current Athletes behavior includes public discovery/detail, create, update/archive, join/request/cancel, manager request approval/decline, member list, direct-add by canonical username, bounded member removal, and an Athletes member Whistle Board through the shared Whistle engine. Equipment, marketplace, Payments, Ride integration, Requests integration, FundMe and ULTRAS remain separate slices unless explicitly implemented by their owning domains.
+
+Current Photo Board behavior is member-private and Founder-curated. Only an active `FOUNDER` membership in the same active Athletes community may upload or delete Photo Board photos. Active `MODERATOR` and `MEMBER` memberships may view but may not upload or delete. Outsiders, public/anonymous users, memberships from another Athletes community, and archived Athletes communities are denied active Photo Board access. Photo Board metadata is Athletes-owned durable PostgreSQL data, image bytes use shared object storage, and accepted JPEG/PNG/WebP uploads up to 5 MiB are normalized server-side through the shared `PHOTO_STANDARD` profile to the WebP `master` variant with a maximum 2048px edge and no enlargement before durable storage. Founder deletion removes the canonical Athletes Photo Board record and queues the existing Athletes object-reconciliation cleanup path; it does not create a generic Media or social-feed authority. The current Photo Board has no captions, likes/reactions, comments/replies, albums, manual ordering, moderator/member curation, or public board.
+
+The Athletes Calendar is member-private Athletes-owned schedule data for one `AthletesCommunity`; it does not reuse Event, Play, Watch, Pitch or Gamers lifecycle state. Active same-community `FOUNDER`, `MODERATOR` and `MEMBER` memberships may list Calendar entries through bounded interval-overlap ranges of at most 45 days, while only the active same-community `FOUNDER` may create, edit or cancel entries. Calendar entries require `endsAt > startsAt`, store a valid IANA timezone, and new-entry UI defaults that timezone from `Intl.DateTimeFormat().resolvedOptions().timeZone`, using `UTC` only when the runtime cannot provide a valid IANA timezone; no GPS/location permission is required. Cancellation is one-way and idempotent, cancelled entries remain visible, and archived communities, outsiders and cross-community memberships cannot access active Calendar content. Calendar reads use ordinary active-member authorization without taking the Athletes lifecycle row lock. Founder Calendar create/edit/cancel mutations reuse the existing Athletes community exclusive `FOR UPDATE` lifecycle lock and recheck active Founder authority inside the same transaction. Active same-community members may RSVP `GOING`, `MAYBE`, or `NOT_GOING`; one response exists per User/Calendar entry and changing status updates that response. RSVP writes use a shared `FOR SHARE` Athletes lifecycle guard, recheck active membership and same-community/non-cancelled Calendar scope in the same transaction, and may proceed concurrently with other shared RSVP writers while still conflicting with exclusive archive, member-removal, and Calendar-cancellation lifecycle writes. RSVP rows remain durable after membership ends, but current Going/Maybe/Not-going aggregate counts include only current active same-community memberships. Cancelled entries reject new RSVP changes and use the same current-active-member aggregate semantics rather than pretending the retained rows are a cancellation-time snapshot. Athletes Calendar RSVP remains separate from generic Event RSVP/waitlist state.
+
+Active Athletes remains the existing active Athletes member list; WebSession activity does not filter membership. Each member row may show the canonical User avatar, display name, `@username`, Athletes role, and a text last-seen value derived only from Identity-owned `WebSession.lastSeenAt`. Identity returns the most recent `lastSeenAt` across that User's active, unrevoked, unexpired WebSessions. If no such session exists, the member remains visible with nullable activity rendered as `No recent web activity`. This feature does not create online/offline status, green/red dots, Redis presence, Telegram activity fallback, a second presence table, or a duplicate profile/card model. Clicking the member identity continues to use the canonical `/profile/:username` route.
+
+Athletes is a permanent navigation destination at `/athletes`. It must not appear inside the HOOMA Community create section.
+
+## 2.5 Places tabs
+
+The Places directory exposes:
+
+```text
+LOUNGES/CAFES | PITCH | FANHUB
+```
+
+Default: `LOUNGES/CAFES`.
+
+## 2.6 Core routes
+
+At minimum, the product routing contract supports:
+
+```text
+/
+/login
+/register
+/play
+/watch
+/hooma
+/athletes
+/pitch
+/places
+/teams
+/gamers
+/requests
+/requests/fundme
+/requests/donations
+/rides
+/fundme
+/profile
+/settings
+/admin
+```
+
+Feature-specific child routes are added only when their actual vertical slice requires them.
+
+---
+
+# 3. Visual and interaction requirements
+
+## 3.1 Brand language
+
+HOOMA uses a classy vintage-football identity:
+
+- almost-black/deep-black primary backgrounds;
+- warm cream typography;
+- muted aged-gold borders/separators;
+- lime-green accents for action/status emphasis;
+- strong white football iconography;
+- real football, venue, supporter and player photography where appropriate;
+- subtle paper/print/heritage texture;
+- restrained glow/distress treatment;
+- modern mobile usability despite the vintage styling.
+
+The product must not drift into a generic SaaS/dashboard aesthetic.
+
+## 3.2 Mobile first
+
+Web and Telegram must work cleanly on phone-sized layouts first.
+
+Requirements include:
+
+- no overlapping text;
+- no unintentionally clipped panels/dialogs;
+- no accidental horizontal scrolling;
+- safe-area support;
+- keyboard-safe forms;
+- usable touch targets;
+- readable type scales;
+- responsive images/media;
+- loading, empty, error, disabled, pending and success states for interactive flows.
+
+## 3.3 Shared visual semantics and assets
+
+The product-owner-approved app-wide visual foundation is canonical here. New or repaired surfaces should consume shared tokens that implement these rules instead of inventing page-local systems:
+
+- background `#050605`, normal surface `#0b0c0a`, raised surface `#0e0f0d`;
+- structural outline `rgba(190, 180, 145, 0.22)`;
+- primary readable text uses the approved near-white role `#F5F4EF` / `#F7F7F7`; descriptive/body text uses `#F7F7F7`; metadata `#B8B5AD`; placeholder `#858780`; ordinary UI icons use Brilliant Silver `#A9B0B4` unless explicitly assigned another product/semantic color;
+- interactive accent `#AEF02F`;
+- semantic state colors remain shared: positive/active green, people identity blue, warning orange, destructive/error red, and restrained gold for brand/title emphasis rather than status;
+- normal mobile baselines use 24px page titles, 20px section titles, 17px card titles, 16px body text, 14px metadata, 12px eyebrows/readability floor, 48px controls/touch targets, 18px card radius, and 14px control radius;
+- pages may scroll vertically and repeatable rails may scroll horizontally; meaningful copy, controls, and cards must not be shrunk merely to fit one viewport.
+
+Approved brand/home artwork is source-controlled product material. Reuse the exact approved asset or a faithful delivery derivative; do not replace it with guessed artwork. Runtime asset paths and current UI source are authoritative for what is actually shipped, while product acceptance rules belong in this file.
+
+## 3.4 Telegram experience
+
+Even though Web and Telegram currently share the HOOMA frontend tree, Telegram must still behave as a genuine Mini App where relevant:
+
+- validated initData;
+- `Telegram.WebApp.ready()` lifecycle;
+- viewport/expand behavior;
+- safe-area handling;
+- BackButton integration;
+- Telegram theme awareness where useful;
+- haptics where appropriate;
+- MainButton only when it improves the flow;
+- Telegram-aware navigation without browser-history hacks.
+
+---
+
+# 4. Authentication and identity
+
+## 4.1 Canonical User
+
+There is one canonical `User` domain identity.
+
+Authentication identities attach to that User; they do not replace it.
+
+## 4.2 Web registration
+
+Classic Web registration supports:
+
+Required:
+
+- login username;
+- password;
+- display username.
+
+Optional/progressive presentation data may include:
+
+- email;
+- display name;
+- photo;
+- one profile avatar may be an existing external photo URL or a managed JPEG, PNG, or WebP upload (maximum 5 MiB). Managed uploads are optimized to one WebP master. Replacing or removing an uploaded avatar retires the previous object through the existing Outbox and Worker path;
+- bio;
+- location/Houma;
+- favorite club;
+- approved identity/presentation choices.
+
+Login username and public/display username are conceptually distinct.
+
+## 4.3 Password security
+
+Passwords use **Argon2id**.
+
+Requirements:
+
+- appropriately tuned parameters;
+- library-generated unique salts;
+- no plaintext password logging;
+- no reversible password storage;
+- rate limiting/lockout/abuse controls on login attempts.
+
+## 4.4 Web sessions
+
+Web sessions use opaque random tokens.
+
+Only token hashes persist in PostgreSQL.
+
+Production cookies are:
+
+- HttpOnly;
+- Secure;
+- configured with an appropriate SameSite policy for the actual deployment topology;
+- explicitly expiring;
+- revocable.
+
+Logout revokes the session server-side. Browser state-changing requests require origin/CSRF protections.
+
+`WebSession.lastSeenAt` is the canonical source for web-session activity, not a generic real-time presence signal. Identity updates it only at authenticated WebSession resolution and throttles the write to at most once per 60 seconds per session. Activity readers consider only unrevoked, unexpired WebSessions and may return the most recent active-session timestamp for a User or `null` when no active WebSession exists. Telegram authentication, Redis, and product-domain tables must not be used as fallback activity sources.
+
+## 4.5 Telegram authentication
+
+Telegram authentication must:
+
+1. receive Mini App initData;
+2. validate it cryptographically server-side;
+3. reject explicitly invalid initData;
+4. resolve/create `TelegramIdentity`;
+5. resolve to the canonical User;
+6. never trust Telegram profile fields without validated initData.
+
+Telegram bot identity/configuration must stay in environment variables so the bot can be replaced without source-code rewrites.
+
+## 4.6 Identity conflict
+
+If valid Web and Telegram credentials in one request resolve to different Users:
+
+```text
+AUTH_CONFLICT
+```
+
+must be returned.
+
+The system must never silently choose one identity.
+
+## 4.7 No heuristic account merge
+
+Never auto-merge accounts using name, username, email similarity, photo, Telegram handle, location, favorite club or other presentation data.
+
+Future account linking requires an explicit authenticated workflow.
+
+## 4.8 Web password recovery
+
+Web password recovery is Identity-owned. A Web account may recover its password through a Telegram identity only when the existing `WebCredential` and `TelegramIdentity` already resolve to the same canonical `User`.
+
+The public recovery-request endpoint must not disclose whether a login username exists or whether that account has a usable recovery channel. For Telegram-backed recovery, the request creates a short-lived HOOMA notification for the same canonical User. Opening that notification inside the authenticated Telegram Mini App generates a cryptographically random single-use code; only a password-strength hash of that code is persisted. Public requests are rate-limited and failed confirmation attempts are bounded.
+
+A successful recovery replaces the Web password with a new Argon2id hash, clears failed-login lock state, revokes existing Web sessions, and consumes outstanding recovery challenges for that User.
+
+A stored but unverified email is not password-recovery authority. Email recovery requires an explicit verified-email capability and must not be enabled merely because `WebCredential.email` is present.
+
+---
+
+# 5. Public/member/Admin API boundary
+
+Privacy-safe public reads:
+
+```text
+/api/public/v1/*
+```
+
+Authenticated member/private actions:
+
+```text
+/api/v1/*
+```
+
+Global Platform Admin actions:
+
+```text
+/api/v1/admin/*
+```
+
+Every protected action must be authorized server-side. Hiding a button is never authorization.
+
+Tests should prove forbidden callers are denied even if they manually call the API.
+
+---
+
+# 6. Profile requirements
+
+Profile is the user's identity and responsibility hub.
+
+## 6.1 Presentation
+
+Profile supports the canonical presentation data actually owned by Identity, including as applicable:
+
+- photo;
+- display name;
+- display username;
+- bio;
+- approved location/Houma presentation.
+
+Future product-specific presentation such as favorite club, ULTRAS identity or Gamer identity may appear when those owning domains are implemented, but must not be prematurely persisted inside an unrelated profile table.
+
+## 6.2 Responsibilities and memberships
+
+Profile projects real canonical relationships, such as:
+
+- My HOOMAs and Community role;
+- My Teams and Team role/responsibility;
+- future ULTRAS memberships/role when ULTRAS exists;
+- future Gamer Squad memberships/role when Gamers exists;
+- future owned/managed Places when Places ownership exists;
+- Platform Control Room entry only for an actual Platform Admin or an App Manager with at least one server-recognized delegated platform capability.
+
+Clicking a listed entity opens the real entity page. Management entry points appear only when the user has the required server-recognized authority.
+
+## 6.3 Edit profile
+
+The user has a clear Edit Profile action.
+
+Profile editing updates the canonical Identity/UserPresentation source rather than duplicating page-local state.
+
+---
+
+# 7. HOOMA Communities
+
+HOOMA is the neighborhood/local-community domain represented in permanent navigation.
+
+## 7.1 Public experience
+
+Privacy-safe public behavior includes:
+
+- discovery;
+- community detail;
+- community logo;
+- banner;
+- name/description;
+- city/Houma/local-area presentation;
+- appropriate member/team counts;
+- visible Join action at the protected-action boundary.
+
+## 7.2 Membership lifecycle
+
+Community roles:
+
+```text
+FOUNDER | COACH | MEMBER
+```
+
+Rules:
+
+- no scoped role named Admin;
+- authenticated outsider may Join and becomes MEMBER;
+- a previous member may rejoin using the canonical membership identity;
+- Member/Coach may Leave according to policy;
+- Founder cannot silently abandon the Community through the ordinary Leave action;
+- Founder may promote an existing active MEMBER to COACH;
+- Founder may demote COACH to MEMBER;
+- Founder may remove eligible members/coaches according to policy;
+- Coach may manage ordinary members only within explicitly granted Community authority;
+- Coach may not remove Founder or another Coach unless a newer explicit policy changes that rule;
+- private member directory/content is not public discovery data.
+
+## 7.3 Community HQ
+
+Members receive a private Community HQ containing member-only modules as they are implemented.
+
+Current Community identity should support logo/banner presentation. Managed uploads may later replace direct URL-based early-phase media without changing Community identity semantics.
+
+## 7.4 Private HOOMA Whistle Board
+
+Current authorized Community members can access the private HOOMA Whistle Board through the single shared Whistle engine.
+
+Random public visitors and non-members cannot list, send or read Community Whistles.
+
+---
+
+# 8. Teams
+
+Teams preserve a deep football-management experience while keeping Team identity separate from Community identity.
+
+## 8.1 Public Team experience
+
+Public users may access privacy-safe:
+
+- Team discovery;
+- Team profile;
+- crest/photo;
+- location;
+- permitted roster presentation;
+- public games/challenges where appropriate.
+
+Public browsing does not require a HOOMA account.
+
+## 8.2 TeamPlayer identity
+
+A `TeamPlayer` is roster membership for an **existing canonical HOOMA User**.
+
+Requirements:
+
+- `userId` is required for TeamPlayer;
+- no placeholder/offline TeamPlayer identity is created for a person without a HOOMA account;
+- authentication/account creation happens before a protected join/membership action creates TeamPlayer;
+- Team-specific roster data belongs on TeamPlayer;
+- display name, username, photo, bio and other canonical presentation remain owned by User/UserPresentation and must not be duplicated into TeamPlayer;
+- the same User must not be duplicated within the same Team roster;
+- roster history uses the canonical join/leave lifecycle defined by the current model.
+
+A Team may exist with zero players.
+
+## 8.3 Team responsibilities
+
+Canonical direct management responsibilities:
+
+```text
+COACH | ASSISTANT
+```
+
+Player participation is represented through TeamPlayer membership rather than turning `PLAYER` into a broad management role.
+
+Coach has ultimate Team management authority within the Team domain.
+
+## 8.4 Coach Control Room
+
+Coach must be able to perform the real authorized Team-management lifecycle, including as applicable:
+
+- edit Team details;
+- manage crest/media;
+- preserve existing HTTP(S) crest/banner URL support while also allowing direct JPEG, PNG, or WebP uploads;
+- manage roster membership;
+- open player profiles;
+- appoint/revoke Assistant;
+- grant/revoke Assistant capabilities;
+- manage lineups;
+- create challenges;
+- respond to/cancel challenges according to lifecycle;
+- manage Team events/games.
+
+The management surface is **Coach Control Room**, never Admin Dashboard.
+
+## 8.5 Assistant capabilities
+
+Assistant authority is explicit and granular.
+
+Canonical capability set:
+
+```text
+EDIT_TEAM
+MANAGE_ROSTER
+MANAGE_LINEUP
+CREATE_CHALLENGE
+RESPOND_TO_CHALLENGE
+MANAGE_TEAM_EVENTS
+```
+
+Possessing `ASSISTANT` alone must not grant every Coach action.
+
+## 8.6 Team lineups
+
+Teams support:
+
+- lineup creation;
+- lineup slots;
+- TeamPlayer assignment;
+- formations/match formats including smaller-sided football;
+- normalized pitch positioning where represented;
+- server-side authority;
+- public/published vs private/draft distinction where applicable.
+
+## 8.7 Team challenges and games
+
+Current foundation requirements include:
+
+- challenge another Team;
+- never challenge the same Team as itself;
+- incoming/outgoing challenge state;
+- detail;
+- accept;
+- decline;
+- cancel under correct conditions;
+- concurrency-safe lifecycle;
+- accepted challenge produces/associates one canonical TeamGame;
+- leader coordination appears only under its accepted-match authorization rules;
+- public Game data never leaks private leader conversation.
+
+---
+
+# 9. Events and Play
+
+Play is HOOMA's football-activity, discovery and participation product. Scheduled games remain canonical Events; player-looking posts and recruitment discovery are separate Play concepts and must not be forced into Event records.
+
+Core Play/Event requirements include:
+
+- public Watch discovery/detail;
+- authenticated Play Open Matches discovery;
+- authenticated Play match detail;
+- event creation;
+- date/time/timezone;
+- location/venue information;
+- capacity;
+- RSVP;
+- waitlist when configured/capacity is reached;
+- concurrency-safe capacity decisions;
+- organizer authority;
+- formation builder;
+- check-in;
+- completion/cancellation lifecycle;
+- eventual Replay integration when Replay is implemented.
+
+Play match visibility is owned by `PlayEventDetails.visibility`, not by the parent Community. `OPEN` Play matches are discoverable and viewable by authenticated HOOMA accounts, including when linked to a `PRIVATE` Community. `PRIVATE` Play matches are hidden from unrelated accounts and direct IDs must not bypass that policy. Creator, authorized manager, active participant and pending/accepted invitee access remains valid for Play lifecycle actions where the Play/Event policy grants it. Seeing or joining an OPEN Play match does not grant Community membership or private Community content access.
+
+Preferred-position data, when collected for balancing/formation logic, must actually influence that logic rather than being accepted and ignored.
+
+## 9.1 Players looking to play
+
+`/play` includes a public **Players** feed for people looking for football opportunities.
+
+Requirements:
+
+- an authenticated canonical HOOMA User may publish a player-looking post even if they belong to no Team, HOOMA Community, ULTRAS group or Gamer squad;
+- a player-looking post can state that the user is looking for a `GAME` or a `TEAM`;
+- the post belongs to the canonical User and Play discovery domain, not to a fabricated Team, Community or Event;
+- public presentation uses only privacy-safe canonical User presentation data plus the deliberately published listing content;
+- creating, editing or removing the listing is authenticated and owner-authorized;
+- absence of Team/Community membership must never block this Play discovery action.
+
+Direct player actions from this feed preserve owning-domain authority:
+
+- for a `TEAM` listing, Play resolves the current listing owner and hands the canonical target User to Teams; the selected Team must be one the actor can manage for roster actions, and Teams alone authorizes and persists the canonical `TeamPlayerOffer`;
+- for a `GAME` listing, Play resolves the current listing owner and hands the canonical target User to Events; the selected Event must be a `PUBLISHED` `PLAY` Event the actor can manage under the existing Event organizer policy;
+- sending a Game invitation never creates or changes an RSVP; Events owns the durable `EventPlayerInvite`;
+- only the invited User may accept or decline an Event invitation; acceptance uses the same canonical, row-locked Event RSVP capacity/waitlist transaction as ordinary Join;
+- cancelling or completing an Event closes its pending player invitations;
+- pending Team offers and Event invitations are read back from their owning domains and mapped to Play listing IDs server-side; browser-local “sent” flags are not lifecycle authority;
+- public Play listing projections do not expose canonical target User IDs merely to support these actions.
+
+## 9.2 Community and group recruitment cards
+
+Play also supports recruitment discovery for canonical entities that are looking for members.
+
+When the owning domain exists, authorized leadership may publish a recruitment card for:
+
+- Team;
+- HOOMA Community;
+- ULTRAS group;
+- Gamer community/squad.
+
+A recruitment card communicates at minimum:
+
+- the canonical entity name and type;
+- its mission, goal or interest;
+- what or who it is looking for;
+- a **Request to join** action.
+
+The join-request lifecycle is:
+
+```text
+REQUEST TO JOIN -> PENDING -> APPROVED | DENIED
+```
+
+Rules:
+
+- requests are tied to the canonical applicant User and canonical target entity;
+- only authority recognized by the owning domain may approve or deny;
+- approval must hand off to the owning domain's canonical membership/roster lifecycle rather than create a shadow Play membership;
+- Team approval resolves through Team membership/TeamPlayer rules;
+- HOOMA approval resolves through Community membership rules;
+- ULTRAS and Gamers resolve through their own membership domains once those domains actually exist;
+- Play is the discovery/recruitment surface, not a generic membership database;
+- ULTRAS/Gamers recruitment must not create placeholder records before their canonical domains exist.
+
+This recruitment workflow does not by itself redefine every other direct join entry point. Any change to an owning domain's general join policy must be made explicitly in that domain rather than inferred from the existence of a Play recruitment card.
+
+## 9.3 Play communication direction
+
+The intended Play communication mechanic is **Event Whistle Board through the shared Whistle domain**, not a conventional permanent event chat.
+
+Legacy Temporary Event Chat may remain in source while it is deliberately removed/migrated, but:
+
+- it is not Whistle;
+- it must not be renamed to Whistle;
+- it must not be used as Whistle storage;
+- new Play communication work should extend the shared Whistle engine through an explicit Event authorization slice rather than deepen conventional chat architecture.
+
+Event Whistle Board is enabled only through the existing Event member-content authorization boundary. Public visitors and callers without authorized Event participation cannot use the Event Whistle context.
+
+---
+
+# 10. Watch
+
+Watch remains a dedicated permanent product.
+
+Approved future/current product requirements include:
+
+- `/watch` route;
+- football-viewing discovery;
+- canonical Place association;
+- Watch-specific event information;
+- going/RSVP behavior where applicable;
+- Watch venue/business application;
+- Platform Admin approval;
+- approved Watch capability tied to canonical Place;
+- collector-ticket presentation where used;
+- real persisted business/application states rather than UI-only labels.
+
+Presence in this requirements file does not imply every Watch backend slice is already implemented.
+
+Current Watch Events support distinct Match and Cultural details over the canonical Event lifecycle.
+Cultural publication and management require the Event creator to remain a verified owner of the
+approved canonical Place. A Cultural Event owns one optional poster independently from the Place
+gallery and the `WATCH_TOP` PageBanner. The poster may remain an existing external HTTP(S) URL or
+be a JPEG, PNG or WebP upload of at most 5 MiB. New uploads use shared `PHOTO_STANDARD`
+master-only processing and a configured-scope `WATCH_MEDIA` key owned by the Cultural Event.
+Replacement or removal queues exact reference-safe cleanup through the existing Outbox and Worker.
+Public poster delivery rechecks current public Cultural Event visibility and exposes no storage key.
+Match team-logo URLs are a separate `WatchEventDetails` owner packet and are not implicitly migrated
+with the Cultural poster. Match creators may keep external logo URLs or upload separate team-one and
+team-two logos. Managed logos use the shared `PHOTO_STANDARD` master WebP variant, configured-scope
+`WATCH_MEDIA` keys, exact pre-write intent, transactional adoption and reference-safe cleanup. The
+two slots remain independent; public logo delivery is allowed only for the current public Match.
+
+---
+
+# 11. Canonical Places
+
+A `Place` represents one physical location and must not be duplicated because the same venue participates in several HOOMA products.
+
+Approved Place data includes as needed:
+
+- name;
+- address/location;
+- city/Houma/geography;
+- coordinates;
+- media;
+- opening/contact/business information;
+- moderation status;
+- ownership records.
+
+## 11.0.1 External Place photo links
+
+Place photo inputs may be direct image URLs or public web/share/result URLs that resolve to a specific image. HOOMA resolves supported public redirects and page image metadata into the existing canonical `PlaceImage` URL before persistence. Google image-result/search links may resolve to an explicit result image when one is present in the returned result document. Unresolvable links must fail clearly rather than persist an HTML page as an image URL.
+
+External resolution must reject private/internal network targets and revalidate redirects so Place media cannot become an SSRF path. Spot, Watch and Pitch continue to read the same canonical Place media rather than owning parallel photo stores.
+
+## 11.0.2 Place metadata and gallery management
+
+Ordinary Place metadata updates preserve canonical gallery rows, including image identities, URLs and order. The metadata update contract rejects legacy `imageUrl` and `imageUrls` fields instead of treating a requested photo change as successful. Edit Place submits metadata separately from gallery actions.
+
+Existing Place-owned media operations govern external URL addition, managed upload, removal and ordering. Verified owners and active pending OWNER submitters retain the three-photo media limit; App Admin retains six. Generic pending FANHUB submitter metadata access does not grant media authority. Initial Place suggestion remains a separate creation workflow supporting up to four image URLs.
+
+Existing gallery actions serialize per Place across API processes. Concurrent valid additions within capacity succeed; additions beyond the caller's limit and stale reorder membership fail with the existing domain errors. Historical over-limit galleries retain their images and support authorized deletion/reordering without admitting additions above the applicable limit.
+
+Managed Place uploads use shared `PHOTO_STANDARD` processing and persist only its WebP `master` output under the typed `PLACE_PHOTO` namespace in the configured storage scope. `PlaceImage.objectKey` is internal, nullable compatibility metadata: new managed uploads persist their exact typed key, while historical managed rows remain readable and cleanable through the existing `place-images/{placeId}/{imageId}` fallback without a data backfill. Public Place image DTOs and canonical delivery URLs do not expose storage keys.
+
+Managed Place gallery removal commits object-cleanup intent in the same transaction as row deletion. External URL removal does not delete storage objects. Managed uploads persist reconciliation intent with the exact planned object key before storage writes and consume that matching unexpired, never-claimed intent atomically with gallery attachment; expired, mismatched or Worker-claimed uploads cannot attach. Immediate upload-failure cleanup is best-effort only because the durable intent remains responsible for retry. The Places-owned Worker handler accepts only the exact historical key or the configured-scope typed master key for the same Place/image identity, and preserves any canonical gallery reference before deletion; failures use existing Outbox retries and identifiable terminal state.
+
+One-for-one gallery replacement keeps the selected image's current gallery slot and cover position while publishing a new immutable image identity. Uploaded photos and validated external URLs can replace an existing image without a separate deletion, including at owner/Admin quota and in historical over-limit galleries. Replacement under the existing canonical Place lock rejects stale image selection and retains the old public image if processing, upload, or the transaction fails. Managed objects retired by replacement use the existing transactional Outbox/Worker cleanup. External URLs never trigger physical deletion. Edit Place and Pitch share the Places-owned replacement controls.
+
+## 11.1 Place suggestion
+
+Authenticated users may suggest a Place. Suggestion alone does not make the suggester an owner.
+
+## 11.2 Ownership claims
+
+Ownership claim is a separate lifecycle:
+
+- submit claim/evidence;
+- pending review;
+- approve/reject;
+- create verified ownership only after approval;
+- audit sensitive decisions.
+
+## 11.3 Place capabilities
+
+One canonical Place may gain independent product capabilities/profiles such as:
+
+- Lounge/Cafe;
+- Pitch;
+- Watch venue;
+- FanHub-relevant discovery classification.
+
+Do not duplicate the physical Place for each capability.
+
+---
+
+# 12. Pitch
+
+Pitch is a permanent standalone route/product and a current Home gateway.
+
+Pitch submission provenance is explicit and immutable. A new Pitch submission carries `OWNER` or `FANHUB` provenance on the canonical Place; provenance does not itself grant management authority. A new `OWNER` submission creates one pending canonical ownership claim for the submitter but no verified ownership, while a new `FANHUB` submission creates no ownership claim and remains available to the explicit claim-later flow. Canonical duplicate detection reuses the existing Place without rewriting its provenance or silently creating verified ownership/authority, and later ownership approval does not rewrite the original submission provenance.
+
+Requirements include:
+
+- `/pitch` permanent route;
+- Pitch discovery;
+- canonical Place relationship;
+- Pitch capability/profile;
+- owner/business application;
+- Platform Admin approval;
+- approved/rejected/pending state;
+- Places `PITCH` tab reads the same underlying approved Pitch data;
+- no duplicate Pitch venue database.
+
+Pitch is **not** currently a permanent bottom-navigation item; Athletes owns that fifth navigation slot. This navigation change does not alter Pitch domain ownership or its route.
+
+---
+
+# 13. FanHub
+
+FanHub is a discovery/context classification, not a user permission role.
+
+Requirements:
+
+- tied to canonical Place;
+- surfaced from Places `FANHUB` and Watch where appropriate;
+- never duplicates a physical venue;
+- authorization must not depend on “FanHub” as a role.
+
+---
+
+# 14. Platform Admin
+
+HOOMA requires a separate global App Admin surface.
+
+Route:
+
+```text
+/admin
+```
+
+API namespace:
+
+```text
+/api/v1/admin/*
+```
+
+Approved Admin responsibilities include as the owning domains are implemented:
+
+- Place suggestion moderation;
+- ownership-claim review;
+- Watch business/application review;
+- Pitch business/application review;
+- relevant content/report moderation;
+- official football-entity catalog management;
+- Gamer game-catalog management;
+- operational/audit visibility.
+
+Sensitive Admin writes create durable audit evidence without secrets or Whistle bodies.
+
+Platform Admin bootstrap is explicit operational configuration, never a hardcoded production user ID.
+
+---
+
+# 15. ULTRAS
+
+ULTRAS is an independent supporter-community domain. It is not Team tables renamed and not generic HOOMA Community rows with a type flag.
+
+Approved product direction includes:
+
+- association to an approved official football entity/catalog;
+- privacy-safe public group identity;
+- private member HQ;
+- roles such as `LEADER | MODERATOR | MEMBER`;
+- member/join lifecycle;
+- GameDays/attendance where implemented;
+- integration with shared Whistle, Ride, FundMe and Replay only through explicit domain relationships.
+
+Only current authorized members may access the future private ULTRAS Whistle Board. It must use the single shared Whistle engine rather than creating another messaging system.
+
+---
+
+# 16. Gamers
+
+Gamers is an explicitly authorized independent domain. It must not reuse football Team identity, membership, challenge or authority tables.
+
+Approved product direction includes:
+
+- one persisted Gamers game catalog owned by PostgreSQL through the Gamers repository/service/API path;
+- authenticated users may contribute a legitimate missing game; user-contributed games are real `GamerGame` records, not a second frontend-only list;
+- obvious duplicate names are normalized/detected before create, while ambiguous matches are never silently merged;
+- Platform Admin is later catalog curation authority and may promote, rename, merge or deactivate invalid/spam entries; Admin is not the sole catalog creator and must not block legitimate user contribution;
+- one canonical HOOMA User may own at most one active GamerProfile per game;
+- GamerProfile stores only game-specific identity/participation data such as game handle and open-to-challenge state; canonical HOOMA display name/photo/bio remain owned by Identity;
+- first-class launch focus begins with EA SPORTS FC Mobile and Ludo/Ludo King, subject to exact product naming used by the implemented catalog;
+- game hub areas are `CHALLENGERS | SQUADS | ARENA | RANKINGS`;
+- challenger state must use truthful wording such as `OPEN TO CHALLENGE`; do not invent `ONLINE` presence without a real presence source;
+- V1 challenges are 1v1 GamerProfile-to-GamerProfile within the same game;
+- self-challenge and cross-game challenge are forbidden, and duplicate unresolved pair/game challenges must be prevented safely;
+- accepted challenge is the canonical HOOMA Match Card unless a later proven persistence need requires a separate match identity;
+- gameplay happens outside HOOMA; the product must not pretend it observed external gameplay or require EA/Ludo APIs for V1 authenticity;
+- one participant reports a result and the opponent confirms or contests; screenshot evidence may assist but never lets one participant establish truth unilaterally;
+- only completed human-confirmed matches affect per-game ranking; disputed/unconfirmed matches have zero ranking effect;
+- ranking application must be idempotent and update both participants atomically with rating-history evidence;
+- `GamerSquad` is the one gaming team/community concept; do not create parallel `GamerTeam` and `GamerCommunity` membership systems;
+- a GamerSquad belongs to one game, supports optional logo/banner URLs, has a privacy-safe public page and a member-private HQ;
+- Squad membership references GamerProfile and uses scoped roles such as `LEADER | MEMBER`, never Gamer-scoped `ADMIN`;
+- the shared Whistle engine may enable `GAMER_SQUAD` only after explicit active Squad-membership authorization exists;
+- direct Gamer Whistle uses the shared Whistle engine only through the dedicated server-derived `GAMER_DIRECT` pair authorization contract; clients do not supply raw direct context identifiers;
+- there is no global Gamers Whistle feed and no parallel Gamer chat/message system;
+- Profile may later project real Gamer identities/Squad memberships from the Gamers domain rather than storing shadow copies in Identity.
+
+Current Gamers behavior is defined by this requirements contract, the consolidated decisions in `docs/DECISIONS.md`, the canonical model, and the implemented Gamers source/contracts/tests.
+
+---
+
+# 17. Requests
+
+Requests are the canonical HOOMA Help domain for **I need something / I need help**.
+
+Approved requirements include:
+
+- one canonical `HelpRequest` domain owned by Requests;
+- root Request Type exactly `SPORT | COMMUNITY`;
+- `SPORT` Requests reuse canonical `AthletesSport`; `COMMUNITY` Requests are a parallel root and must never fake a Sport;
+- SPORT taxonomy follows Sport -> Category/Subcategory -> Specific Need; Community follows Community Category -> Specific Need;
+- governed `Other` Needs may allow validated per-Request `customNeed`; user text never creates a global taxonomy row;
+- canonical Request taxonomy roots remain exactly `SPORT | COMMUNITY`; standalone Requests presents `All Requests | Sport | Community` and defaults to All Requests, meaning no `requestType` filter; All Requests is a presentation/query state, not a third taxonomy root;
+- discovery provides real server-side text search, quick taxonomy rails and advanced filters; search/filtering must execute before cursor pagination rather than filtering a fetched page in React;
+- advanced filters may include category, specific Need, city, Houma and canonical Request status where the backend query supports them;
+- readable mobile cards use normal body sizes and vertical scrolling rather than compressing content; important descriptive/body text uses `#F7F7F7`;
+- displayed Request cards support accessible inline expansion for fuller Request information while `/requests/:requestId` remains the canonical deep-link/full-management route;
+- optional Request media remains Requests-owned metadata plus shared object-storage bytes; feed delivery must avoid eager per-card media-request storms;
+- create flow preserves `Publish as`, audience, taxonomy, location privacy, optional media, timing and conditional product fields rather than dropping canonical fields for visual simplicity;
+- standalone `/requests/new` requires the user to choose `SPORT` or `COMMUNITY`; `/requests/new?surface=PLAY` explicitly locks creation to `SPORT` + `FOOTBALL`, while `/requests/new?surface=ATHLETES` explicitly locks the root to `SPORT` and offers only the non-Football sports returned by the canonical ATHLETES taxonomy; authentication continuation and success navigation must preserve those projection contexts;
+- an optional precise `fullAddress` may be submitted and persisted, but public/member Request read DTOs must not expose it until an explicit viewer policy authorizes precise-location readback;
+- current lifecycle statuses are `OPEN | IN_PROGRESS | FULFILLED | CANCELLED | EXPIRED`;
+- Request coordination uses one private `HelpRequestResponse` per responder with `PENDING | ACCEPTED | DECLINED | WITHDRAWN`; it is not a public comment/chat thread;
+- accepting a canonical response moves an OPEN Request into `IN_PROGRESS`; managers may accept/decline responses and later fulfill/cancel according to service policy;
+- requester/responder identity presentation comes from canonical Identity readers rather than copied profile fields;
+- Play and Athletes projections must read the same canonical HelpRequest records through `surface=PLAY` and `surface=ATHLETES`; never create `PlayRequest` or `AthletesRequest` persistence;
+- server-side authorization and audience visibility remain authoritative for every Request read/write.
+
+Requests remains Requests-owned. Donations is implemented in its own API, persistence, media, claim lifecycle, Worker expiry/cleanup and frontend modules as specified in §19A. FundMe is implemented as an independent Fundraising domain with its own contracts, persistence, API, media lifecycle and frontend routes. Neither domain reuses Requests persistence. Release claims require each domain's migrations, application checks and integration suite to pass.
+
+---
+
+# 18. Ride
+
+Ride supports community transport coordination.
+
+Approved requirements include:
+
+- ride offer;
+- ride request;
+- matching;
+- Matchday Ride and Anywhere Ride contexts in one Ride domain;
+- advertised FREE/CASH Ride compensation terms;
+- privacy-safe public projection;
+- member/private detail;
+- exact location protected from random public browsing;
+- live tracking OFF by default;
+- tracking, if introduced, explicit and privacy-scoped;
+- ratings only when implemented as a complete lifecycle;
+- future Payments integration only through explicit Payments-owned execution;
+- shared Whistle only through a valid Ride relationship/context.
+
+Ride is explicitly authorized for a durable Rides-owned domain, persistence, API and frontend vertical slice. Ride has exactly one canonical domain: Matchday Ride and Anywhere Ride are user-facing contexts over the same Ride offers, requests, participation, meeting-point, waypoint and vehicle-photo model. The canonical context values are `MATCHDAY` and `GENERAL`; user-facing `GENERAL` wording is Anywhere Ride.
+
+Ride compensation terms are advertised Ride terms only. A Ride can be advertised as `FREE` or `CASH`. Driver offers can advertise `FREE` or `CASH` with an integer minor-unit amount, ISO currency and basis such as per-seat or total. Passenger requests can advertise no cash offer (`FREE`) or a `CASH` offer with integer minor-unit amount and ISO currency. Human-entered Ride cash amounts must convert to integer minor units through a shared supported-currency exponent source; the current supported cash currency list is `TND`, `EUR` and `USD`, and `TND` uses three decimal minor-unit precision. Ride compensation terms must not create payment intents, checkout, settlement, wallet, card, provider callback, paid-status or payment-received state. Payment execution belongs to the separately governed Payments domain if implemented.
+
+A Ride destination must use exactly one destination strategy: an owning Event reference, a canonical Place reference, or a Ride-owned custom destination label. Event and Place presentation must be read from their owning domains through narrow reference readers and must not be duplicated into Ride as canonical Event or Place truth.
+
+Ride frontend starts at `/rides`, with Ride-owned child routes for creating Ride Requests and browsing/creating/detailing Ride Offers. Opening Ride must not load Requests, FundMe or Payments behavior, and Ride request/offer actions must use the Rides API rather than fake frontend-only matching or booking state.
+
+Ride participation starts as a passenger request for seats on a Ride Offer. The Ride Offer driver/owner accepts or rejects participation requests, accepted seats count against offer capacity, and the driver cannot join their own offer as a passenger. Drivers may cancel their own offers, requesters may cancel their own Ride Requests, passengers may cancel their own non-terminal participation, and terminal completed/cancelled/rejected records must not be mutated into a different lifecycle state merely for convenience.
+
+Ride exact pickup/meeting location is private by server policy and visible only to authorized Ride parties. Public Ride projections may expose privacy-safe area labels, destination summaries and availability, but never exact private meeting coordinates or addresses.
+
+RideRequest audience choices are exactly `Everyone`, `One of my HOOMAs`, and `All my HOOMAs`. `Everyone` is globally discoverable through normal Ride request discovery and has no Community targets. `One of my HOOMAs` requires the requester to choose exactly one active Community membership. `All my HOOMAs` is resolved by the server at create/update time into the requester's current active Community memberships; it is never persisted as an `ALL_MY_HOOMAS` flag and future joins do not expand existing requests. Community-scoped RideRequests are private to active members, excluded from public Ride discovery and public exact-ID detail, and appear in the selected Community page's HOOMA NOW only while the canonical request is `OPEN`, unexpired, explicitly targeted, and the requester remains an active member of that Community. My Rides remains the owner management surface.
+
+Ride vehicle media is Ride-owned metadata plus object-storage bytes. Binary photo bytes, base64 data and object-storage credentials must not be stored in PostgreSQL, logs, outbox payloads or generic JSON blobs. Until a separately authorized generic Media domain exists, Ride vehicle-photo metadata belongs to a single-purpose Rides-owned model and object keys use a Ride-owned namespace.
+
+Ride vehicle photos remain upload-only with one current photo per offer. Owner-authorized uploads up to 5 MiB must pass actual JPEG/PNG/WebP format verification, declared-MIME consistency, full decoding of all retained frames and the shared 40-megapixel decoded-pixel limit before object storage or metadata adoption. Validation preserves the submitted bytes, normalized original MIME, existing Ride keys and replacement/cleanup behavior; it does not rotate, strip metadata, transcode or generate variants. Rejected replacement input retains the previous photo without storage writes or cleanup scheduling. Existing stored photos remain readable without revalidation or backfill.
+
+Accepted Ride vehicle-photo uploads commit a delayed reconciliation intent containing the exact planned `ride-offer-vehicles/{offerId}/{photoId}` key before object storage writes. Metadata adoption consumes that pending intent in the same transaction as the one-photo transition and queues any replaced object for immediate cleanup in that transaction; deletion likewise queues cleanup atomically with metadata removal. The Ride Worker accepts only the exact key shape and matching Ride/photo identity, preserves any currently referenced object, and delegates retries and terminal failure state to the existing Outbox engine. No photo bytes or credentials enter Outbox payloads.
+
+Current Ride Whistle authorization is implemented through the shared Whistle engine and the Ride domain's server-side read/post authorization. This does not create a Ride chat/message table or a second messaging system.
+
+---
+
+# 19. FundMe
+
+FundMe is the canonical Fundraising-owned HOOMA Help domain for **I need financial support for a campaign/project/community purpose**.
+
+Approved target requirements include:
+
+- real fundraiser feed, search, filters, empty state, create flow, detail, supporter presentation, updates and lifecycle;
+- Fundraising-owned persistence such as `Fundraiser`, `FundraiserContribution`, `FundraiserUpdate`, `FundraiserBudgetItem`, `FundraiserMedia` and network-aware `FundraiserCryptoDestination`; exact fields/migrations belong to Fundraising when that domain is implemented;
+- bounded Fundraising-owned categories such as Equipment/Gear, Infrastructure, Events, Travel and Other; do not force fundraiser categories into Request taxonomy;
+- campaign goal/currency stored in integer minor units, optional deadline, organizer/publisher context and audience;
+- one primary campaign cover image initially, using shared object storage through Fundraising-owned media metadata/authorization;
+- support methods for this FundMe implementation are **Cash and Crypto only**;
+- no credit/debit-card rail, Stripe-style checkout, Visa/Mastercard/Amex flow or fake payment-success state;
+- Cash contributions are coordination/accounting records and affect progress only after authorized confirmation;
+- Crypto contributions use public receiving destinations that include network, token code and wallet address (plus optional memo/tag where required); HOOMA never stores seed phrases/private keys/wallet passwords;
+- only `CONFIRMED` contributions affect raised amount/progress; progress is derived from confirmed contributions rather than an independently editable raised-total column;
+- contribution creation is idempotent and correction/void history is auditable;
+- public supporter visibility may be PUBLIC or ANONYMOUS while canonical internal actor identity remains available where needed for authorization/audit;
+- campaign updates are organizer-authored records, not public threaded comments;
+- manager authority follows the same live publisher/community/team/Athletes facts used by the shared Help access boundary; no generic ownerType/ownerId persistence.
+
+FundMe is implemented as the independent Fundraising-owned domain at `/requests/fundme` with campaign detail routes beneath it. The current vertical slice includes campaign discovery and creation, publisher/audience authorization, Cash/Crypto contribution intents, organizer confirmation/void audit history, confirmed-only derived totals, campaign updates, one managed cover image, and deadline expiry. It does not execute or hold payments. Budget-item planning remains future scope; no `FundraiserBudgetItem` model is implemented.
+
+## 19A. Donations
+
+Donations is the canonical Donations-owned HOOMA Help domain for **I have a physical item to give away for free**.
+
+Approved target requirements include:
+
+- Donations visually mirrors Requests for discovery: `Sport | Community`, real search, quick taxonomy rail, advanced filters, readable feed cards and accessible detail/expansion patterns;
+- Sport is the default only when no stronger incoming context exists;
+- Donations remains physical-item giving only in this implementation; money support belongs to FundMe and a separate service marketplace is not created;
+- canonical persistence is independent from Requests and is expected to use `DonationOffer`, `DonationClaim` and plural `DonationImage` metadata;
+- Sport Donations reuse canonical `AthletesSport` and governed PRODUCT taxonomy; Community Donations use governed Community physical-product categories/Needs and never copy non-item Request concepts such as Coach, Advice or Training Partner;
+- offer fields include title, description, quantity, optional size/label, actual item condition, audience/publisher context, privacy-safe location and optional exact pickup data protected by backend policy;
+- item condition is actual offer condition (for example NEW/LIKE_NEW/GOOD/FAIR), not Request preference values such as ANY/NEW_ONLY/USED_OK;
+- up to **four** Donation photos are supported; the server enforces the limit and the first ordered image may be used as the primary feed image;
+- claims are private coordination records with requested quantity/message and lifecycle `PENDING | ACCEPTED | DECLINED | WITHDRAWN | FULFILLED`; there is no public comment thread;
+- accepted/fulfilled claim quantity reserves stock; available quantity is derived transactionally and concurrent accepts must never over-reserve;
+- accepted handoffs may still be fulfilled after an offer expires; expiry blocks new claims but does not erase a legitimate accepted handoff;
+- exact pickup/full-address data is never public and is revealed only to authorized manager/donor and accepted claimant where the product requires it;
+- Donation detail may show other visible active offers from the same donor without creating another domain/table;
+- Donations does not use HOOMA tokens. `houma` continues to mean the neighborhood/location field.
+
+Donations owns a separate `DonationOffer`, `DonationClaim` and `DonationImage` model set, API routes, media lifecycle and application service; it does not reuse Requests persistence. Its active frontend supports taxonomy-backed free-item offers, search and type/sport/city filters, detail, private claims and claim management. Exact pickup address stays out of offer DTOs and is returned only through the authorized pickup endpoint. Claim acceptance reserves quantity under a transaction-held offer-row lock. Photo storage uses master-only `PHOTO_STANDARD` processing, `DONATION_PHOTO` keys and the Donations cleanup outbox handler. FundMe is a separate Fundraising domain; Payments is not part of Donations.
+
+---
+
+# 20. Payments
+
+The independent Payments domain remains separately governed for product contexts that explicitly invoke payment execution. Its historical initial rails are `CASH | TELEGRAM_STARS` unless a later explicit Payments decision changes them. No credit-card rail is introduced by implication, and domain terms such as Ride/Pitch advertised cash terms remain domain-owned until Payments is explicitly integrated.
+
+FundMe does **not** use the Payments domain for an in-app card/provider checkout. Its target contribution coordination is Fundraising-owned Cash and Crypto accounting; that product direction does not make Crypto a Payments rail and does not authorize a card/provider checkout.
+
+## 20.1 Cash
+
+Cash support requires real obligation/payment state, authorized confirmation, idempotency, cancellation/void rules and reconciliation evidence appropriate to the owning context.
+
+## 20.2 Telegram Stars
+
+Telegram Stars requires provider-valid invoice/pre-checkout/successful-payment handling, idempotent durable state, retry-safe update processing and refund/fulfillment behavior where supported.
+
+## 20.3 Replaceable bot configuration
+
+These are environment-only:
+
+```text
+TELEGRAM_BOT_TOKEN
+TELEGRAM_BOT_USERNAME
+TELEGRAM_BOT_ID
+MINI_APP_URL
+```
+
+Changing the bot later must not require source rewrites.
+
+---
+
+# 21. Whistle
+
+There is exactly **one shared Whistle engine**.
+
+Whistle is a transient football/community signal mechanic, not a permanent social feed or generic chat system.
+
+## 21.1 Content limit
+
+Maximum:
+
+```text
+33 Unicode grapheme clusters
+```
+
+The server-authoritative validation must use grapheme clusters rather than byte count or naive UTF-16 `.length`.
+
+## 21.2 Global daily quota
+
+Maximum:
+
+```text
+11 total Whistles per user per UTC calendar day
+```
+
+The quota is global across every enabled Whistle context, not 11 per Team/Event/Community.
+
+Quota enforcement must be concurrency-safe.
+
+## 21.3 Storage invariant
+
+Whistle body:
+
+- Redis only;
+- never PostgreSQL;
+- never AuditLog;
+- never analytics payloads;
+- never URLs/query strings;
+- never durable notification records;
+- never Outbox payloads;
+- never application logs.
+
+PostgreSQL stores metadata/quota/context/expiry information only.
+
+## 21.4 UTC daily reset and direct visibility
+
+Whistle operates in one UTC-day session:
+
+```text
+00:00:00 UTC -> next 00:00:00 UTC
+```
+
+Requirements:
+
+- every Whistle expires at the next UTC midnight regardless of when during the day it was created;
+- a Whistle created shortly before midnight does not receive an additional rolling 24-hour lifetime;
+- the user's daily usage resets to zero at `00:00 UTC` and the next UTC day begins with all 11 sends available;
+- unused sends never carry over into the next UTC day;
+- previous-day Whistle bodies expire from Redis at the UTC reset and cannot be read afterward;
+- expired PostgreSQL metadata is deleted by the Whistle cleanup path and must never become permanent Whistle history;
+- product visibility and quota reset are effective at midnight even if physical PostgreSQL cleanup is triggered by the next Whistle list/send operation;
+- after context authorization, Whistle bodies are shown directly in the authorized feed;
+- there is no Reveal action, per-viewer reveal window, seen key or ability to restart a viewing timer.
+
+## 21.5 Context authorization
+
+A Whistle is accessible only through its approved server-side authorization contract.
+
+Context identifiers may include:
+
+```text
+COMMUNITY | EVENT | ATHLETES | TEAM | RIDE | ULTRAS | GAMER_SQUAD | GAMER_DIRECT | USER_DIRECT
+```
+
+The existence of an enum/context name does **not** mean the context is enabled.
+
+Each context becomes usable only when its owning domain or direct-pair contract provides explicit authorization/lifecycle rules.
+
+Current enabled contexts are:
+
+- `COMMUNITY` for active HOOMA Community members;
+- `EVENT` through the existing Event member-content authorization boundary;
+- `ATHLETES` through active Athletes member-content authorization;
+- `RIDE` through Ride-owned server-side read/post authorization for the valid Ride relationship/context;
+- `GAMER_DIRECT` through the dedicated Gamer-specific server-derived pair contract;
+- `USER_DIRECT` between two distinct authenticated canonical HOOMA Users through dedicated `/api/v1/whistles/users/:username` routes.
+
+For `USER_DIRECT`:
+
+- the caller is always the authenticated canonical User from the request auth context;
+- the target username is normalized and resolved server-side to the target canonical User;
+- self-Whistle is forbidden;
+- the durable pair identity is the deterministic unordered pair of the two canonical User IDs;
+- the client never supplies `senderUserId`, `targetUserId`, `contextId`, `pairKey`, or `contextType` for pair construction;
+- `USER_DIRECT` is not accepted by the generic `/contexts/:contextType/:contextId` route;
+- changing a public username does not change an already-derived canonical User pair identity;
+- no DirectMessage, Conversation, inbox, pair, or parallel Whistle-body table is created for this capability.
+
+`TEAM`, `ULTRAS` and `GAMER_SQUAD` remain closed until their own authorization slices are deliberately implemented.
+
+## 21.6 Notifications
+
+A durable notification may indicate that a Whistle exists, for example “Youssef sent you a Whistle,” but must never contain the Whistle body.
+
+Actual Telegram notification delivery, when enabled, requires real configured delivery with retry/idempotency; setting a delivered timestamp without an attempt is not sufficient.
+
+## 21.7 Mandatory Whistle verification
+
+Real PostgreSQL + Redis integration coverage must prove, as applicable:
+
+- 11th send allowed / 12th denied;
+- concurrent quota attempts;
+- expiration is the next UTC midnight rather than a rolling 24 hours;
+- a new UTC day starts with all 11 sends available and unused quota does not carry over;
+- authorized readers receive the body directly without Reveal;
+- the obsolete Reveal endpoint is absent;
+- previous-day Whistles are unavailable after reset;
+- expired metadata cleanup;
+- context authorization;
+- outsider denial or direct-pair isolation as applicable;
+- direct contexts cannot be forged through the generic raw-context route;
+- reciprocal direct participants resolve to the same server-derived pair;
+- self direct-Whistle is denied;
+- complex Unicode 33/34-grapheme boundaries;
+- body absent from PostgreSQL;
+- body absent from durable notification/outbox data.
+
+---
+
+# 22. Media
+
+Managed media follows the existing storage boundary:
+
+- PostgreSQL stores metadata/status/ownership owned by the relevant product domain unless a generic Media domain is separately authorized;
+- S3-compatible object storage stores bytes;
+- Worker performs transforms/cleanup where the implemented media lifecycle requires it;
+- external image URLs may remain only where explicitly supported by that owning domain, not as a substitute for a designed upload system when managed upload is required.
+
+Ride and Gamers already depend on shared object-storage infrastructure for their managed media paths. That infrastructure must be configured and deployed honestly; the absence of a separately authorized generic `MediaAsset` domain is not permission to create a second storage system.
+
+Image processing may include validation, orientation, EXIF/GPS stripping, thumbnails/card/master variants, failure state and retry where the owning media lifecycle requires those operations.
+
+Any required external binary/runtime dependency must be explicitly provisioned and verified in deployment/preflight.
+
+---
+
+# 23. Outbox and Worker
+
+Where an asynchronous side effect matters, durable business mutation and OutboxEvent creation should commit atomically.
+
+Worker requirements:
+
+- concurrency-safe claiming;
+- retry/backoff;
+- idempotent handlers;
+- failure/dead-letter visibility;
+- no duplicate business authorization policy;
+- logging without secrets/Whistle bodies;
+- health/startup verification.
+
+Approved/current use cases may include media cleanup, Telegram notification delivery, Event cleanup, Gamer reconciliation, Replay generation and other explicitly implemented background jobs. A Worker package existing in source is not the same as a deployed Worker process; deployment/runtime status must be verified separately.
+
+---
+
+# 24. Replay
+
+Replay is post-activity memory/content tied to an eligible completed canonical activity/event.
+
+Requirements when implemented:
+
+- generated from the real source activity;
+- media through shared Media architecture or the then-current approved media ownership model;
+- privacy inherited from the originating context;
+- no permanent Whistle-body history;
+- public/private presentation based on source context.
+
+---
+
+# 25. Discovery / HOOMA NOW
+
+Home/discovery may aggregate useful current activity across domains but remains a **read model/projection**, never a second source of business truth.
+
+Requirements when implemented:
+
+- deterministic canonical inputs;
+- privacy-safe projections;
+- no hidden permanent social graph;
+- no fake engagement counters;
+- no duplicated Event/Team/Place/Community records.
+
+---
+
+# 26. Preview Mode
+
+If maintained/implemented, Preview Mode is frontend-only mock interception used for UI review.
+
+It must never create:
+
+- a production backend fake-auth bypass;
+- fake production persistence;
+- production builds that accidentally enable preview data.
+
+Preview fixtures must use shared contracts/types.
+
+---
+
+# 27. Database requirements
+
+HOOMA owns its target schema and migration history.
+
+Rules:
+
+- every durable schema change uses a committed migration;
+- no production `prisma db push` replacement for migrations;
+- important uniqueness/concurrency invariants belong in the service/database boundary where appropriate;
+- speculative future-domain tables are not implementation;
+- before first public release, any migration-history consolidation is an explicit reviewed database task proven from a clean database, not an automatic assumption that may erase working migration history;
+- after release, shipped migration history is forward-only;
+- historical donor data, if ever imported, uses explicit ETL/reconciliation rather than redefining the app as a migration of the donor repository.
+
+---
+
+# 28. Security requirements
+
+At minimum:
+
+- Argon2id passwords;
+- opaque hashed Web sessions;
+- secure production cookies;
+- origin/CSRF protection for browser writes;
+- Telegram initData validation;
+- fail-closed invalid credentials;
+- `AUTH_CONFLICT` handling;
+- server-side authorization on sensitive actions;
+- rate limiting/abuse control where required;
+- environment-only secrets;
+- no credential/Whistle-body logging;
+- safe upload validation when uploads exist;
+- audit trail for sensitive App Admin decisions;
+- object ownership checks;
+- predictable error codes without secret/internal-data leakage;
+- validated internal `returnTo` to prevent open redirects.
+
+---
+
+# 29. Testing requirements
+
+Testing is behavior-oriented, not file-count theater.
+
+## Unit
+
+Use for deterministic policies/validation.
+
+## Repository/integration
+
+Use real disposable PostgreSQL where behavior depends on transactions, locking, constraints, idempotency, role assignment, migrations or outbox claiming.
+
+Use real disposable Redis where behavior depends on Whistle UTC-reset/TTL/transient semantics.
+
+## HTTP/API
+
+Test public/member boundaries, authentication, authorization, role/capability matrices, App Admin isolation and error contracts.
+
+## Frontend
+
+Test critical route/action states and Telegram-specific behavior where the platform semantics differ, even when both surfaces share the same feature tree.
+
+## Worker
+
+Test claim/retry/idempotency and actual configured handler side effects where implemented.
+
+Prohibited shortcuts:
+
+- throwaway `test.ts` files used only to satisfy a check;
+- source-grep tests claimed as runtime proof;
+- mocks used to claim real PostgreSQL/Redis concurrency correctness;
+- “TypeScript compiles” used as proof that a feature works.
+
+---
+
+# 30. CI and release requirements
+
+CI verifies the repository; CI does not repair it.
+
+It must not regenerate/commit/push source or lockfiles.
+
+The repository exposes verification commands including:
+
+```text
+npm ci
+npm run db:generate
+npm run db:validate
+npm run architecture:check
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run test:integration
+npm run build
+npm run deploy:preflight
+npm run security:check
+npm run db:migrate:status
+```
+
+Migration-specific changes additionally prove `db:migrate:deploy` against the intended disposable/deployment database.
+
+Release/runtime claims require exact evidence appropriate to the scope: build, migration state, startup/health, real infrastructure, and safe live behavior where applicable.
+
+---
+
+# 31. Environment requirements
+
+Configuration/credentials remain external to source.
+
+At minimum the architecture may use variables such as:
+
+```text
+DATABASE_URL
+REDIS_URL
+WEB_ORIGIN
+API_ORIGIN
+TELEGRAM_BOT_TOKEN
+TELEGRAM_BOT_USERNAME
+TELEGRAM_BOT_ID
+MINI_APP_URL
+SESSION_COOKIE_NAME
+SESSION_SECRET_OR_TOKEN_PEPPER
+OBJECT_STORAGE_ENDPOINT
+OBJECT_STORAGE_REGION
+OBJECT_STORAGE_BUCKET
+OBJECT_STORAGE_ACCESS_KEY_ID
+OBJECT_STORAGE_SECRET_ACCESS_KEY
+```
+
+Exact names may evolve through `packages/config`, but secrets and replaceable deployment/service identities remain environment-controlled.
+
+---
+
+# 32. Definition of complete for an assigned task
+
+A task/feature may be called complete only for the **exact assigned scope**, and only when all applicable layers are implemented and proven.
+
+Applicable evidence may include:
+
+1. product behavior is clear in this requirements contract or a newer owner instruction;
+2. canonical owning domain is clear;
+3. schema/migration is correct if persistence changed;
+4. contracts/validation agree;
+5. server-side authorization exists;
+6. application/domain service behavior exists;
+7. repository/infrastructure integration exists;
+8. API route exists where required;
+9. real frontend action/state is connected where required;
+10. loading/empty/error/pending/success states are handled where relevant;
+11. Redis/Worker/media side effects are complete where required;
+12. permanent regression/integration tests prove critical behavior;
+13. applicable build/static checks pass;
+14. exact deployment/runtime evidence is checked when deployment is part of the claim;
+15. read-back/live behavior is proven when required for a 10/10 claim.
+
+A task is **not complete** merely because:
+
+- a Prisma model exists;
+- a page exists;
+- a button exists;
+- an endpoint exists;
+- donor code exists;
+- mocks show a happy path;
+- a plan says it is done;
+- a container deployed successfully without proving the user flow.
+
+Every completion report follows `AGENTS.md` and `docs/LIVING_BUILD_PLAN.md`: root cause, source trace, exact changed files, commit/head, proof, remaining risk and evidence-based score out of 10.
+
+---
+
+# 33. Living product-contract rule
+
+This file should evolve when **product behavior** changes.
+
+Do not turn it into:
+
+- a feature progress table;
+- a global freeze plan;
+- a historical implementation sequence;
+- a list of speculative schema details for every future idea.
+
+For future-approved domains, this document may state product direction before implementation exists, but the text must make that distinction clear.
+
+When the product owner makes a newer explicit decision that conflicts with this file, implementation follows the newer decision and this contract should be updated promptly so later agents do not drift back to stale behavior.
+
+## 34. PageBanner initial product contract
+
+PageBanner is an optional Platform Admin-managed `PAGE_TOP` banner surface for HOME, PLAY, WATCH, HOOMA, TEAMS, PITCH, PLACES, REQUESTS, GEAR_UP, RIDE and ATHLETES. Each page has one stable placement ID formed from its page name and `_TOP`; each placement may retain zero to three ordered slides. The private Admin control toggles a placement on or off without deleting its stored slides or metadata.
+
+**Page-top hero replacement (Product Owner decision, 2026-11-04):** The managed PageBanner is the only page-top hero on all eleven placements; retired/native heroes are not fallbacks. During loading, disabled or empty placement, failed public reads, or failed image load/decode, the banner renders no hero, error message, shimmer or reserved placeholder, and regular page content begins without it. Page controls and actions remain independent of optional banner media. Only fully loaded/decoded managed slides may appear, displaying the entire uploaded artwork at its preserved aspect ratio without cropping, stretching or generated letterbox padding. PageBanner variants retain their existing master/display/mobile maximum bounds; existing previously padded objects require an explicit Admin artwork replacement to gain the new proportions. Manual navigation, slide order, click destinations, alt text and existing Admin/media lifecycle stay intact; automatic rotation remains off.
+
+Each slide may be enabled or disabled, decorative or informational, and clickable or non-clickable. Informational artwork requires alt text; decorative artwork may omit it. Click targets may be internal HOOMA destinations or validated external HTTP(S) URLs. PageBanner image bytes are domain-owned object-storage media processed through the approved `PAGE_BANNER_STANDARD` variants; initial artwork is supplied separately from this backend slice. Public reads expose only enabled placement/slides. Updated clients explicitly request immutable delivery with `X-Hooma-PageBanner-Delivery: immutable` and receive stable PageBanner API artwork URLs containing the immutable media identity. Requests without this capability retain existing five-minute signed delivery so open tabs and independently rolled Web/API services remain compatible. Successful artwork delivery uses a one-year public immutable cache policy; replacing artwork changes its URL. Metadata remains authoritative for display eligibility with a 15-second frontend freshness window and HTTP `no-store`, without stale-while-revalidate. Uncached image requests check current enabled placement/slide and current media identity; disabled, deleted or replaced artwork returns a non-cacheable error. Already cached public artwork bytes cannot be recalled, but must not be displayed when current metadata excludes them. The existing bucket and reference-safe cleanup lifecycle remain unchanged. Rotation and the small pause/play control are frontend behavior, with automatic rotation disabled by default.
+
+The Home route is eagerly imported so its canonical `HOME_TOP` owner mounts on the first React render for `/` and `/telegram`. Internal exact-root navigation and Home Gateway standard left-clicks use SPA navigation and may prefetch the matching canonical placement; anchors remain available for modified and middle clicks. A stable PageBanner API instance may synchronously expose metadata only while it is within the existing 15-second freshness window and all of its artwork descriptors remain valid. A retained decoded image may satisfy the first visible frame only when that fresh metadata still exposes the same eligible slide and selected URL. Otherwise the mounted image must complete loading and decoding before display. Metadata freshness is not extended by retaining image resources; disabled, deleted or replaced slides are never displayed from the retained-resource path.
+
+Deleting a PageBanner slide through the existing Platform Admin control requires a trimmed, non-empty moderation reason of at most 1,000 characters. The PageBanner owner records that reason in the existing `PAGE_BANNER_SLIDE_DELETED` audit entry in the same transaction as reference deletion and the existing cleanup Outbox event; no separate moderation route or storage-deletion authority is introduced.

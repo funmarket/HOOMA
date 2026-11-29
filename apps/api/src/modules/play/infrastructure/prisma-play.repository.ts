@@ -1,102 +1,83 @@
-import type { DatabaseClient } from '../../../infrastructure/database/prisma.js';
-import type { FormationSaveInput, PlayRepository } from '../application/play-repository.js';
-import { AppError } from '../../../http/errors/app-error.js';
-export class PrismaPlayRepository implements PlayRepository {
-  constructor(private readonly db: DatabaseClient) {}
-  async getAccess(eventId: string) {
-    const event = await this.db.event.findFirst({
-      where: { id: eventId, type: 'PLAY', deletedAt: null },
-      select: { id: true, communityId: true, createdByUserId: true },
+import type { PrismaClient } from "@hooma/database";
+import type { PlayLookingFor, PlayPlayerListingInput } from "@hooma/contracts/play";
+import type { PlayPlayerListingRepository } from "../application/play.repository.js";
+
+const publicProjection = {
+  id: true,
+  lookingFor: true,
+  updatedAt: true,
+  user: {
+    select: {
+      presentation: {
+        select: {
+          username: true,
+          displayName: true,
+          photoUrl: true,
+          bio: true,
+        },
+      },
+    },
+  },
+} as const;
+
+export class PrismaPlayPlayerListingRepository implements PlayPlayerListingRepository {
+  constructor(private readonly db: PrismaClient) {}
+
+  async listPublic(limit: number) {
+    const rows = await this.db.playPlayerListing.findMany({
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: limit,
+      select: publicProjection,
     });
-    return event
-      ? {
-          eventId: event.id,
-          communityId: event.communityId,
-          createdByUserId: event.createdByUserId,
-        }
-      : null;
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        lookingFor: row.lookingFor,
+        updatedAt: row.updatedAt,
+        presentation: row.user.presentation,
+      })),
+    };
   }
-  async confirmedPlayers(eventId: string) {
-    const rows = await this.db.eventRsvp.findMany({
-      where: { eventId, status: 'CONFIRMED' },
-      include: { user: { include: { profile: true } } },
+
+  getMine(userId: string) {
+    return this.db.playPlayerListing.findUnique({
+      where: { userId },
+      select: { id: true, lookingFor: true, createdAt: true, updatedAt: true },
     });
-    return rows.map(({ user }) => ({
-      id: user.id,
-      name:
-        [user.firstName, user.lastName].filter(Boolean).join(' ') ||
-        user.username ||
-        'HOOMA player',
-      rating: user.profile?.skillRating ?? 50,
-      preferredPositions: user.profile?.preferredPositions ?? [],
+  }
+
+  saveMine(userId: string, input: PlayPlayerListingInput) {
+    return this.db.playPlayerListing.upsert({
+      where: { userId },
+      create: { userId, lookingFor: input.lookingFor },
+      update: { lookingFor: input.lookingFor },
+      select: { id: true, lookingFor: true, createdAt: true, updatedAt: true },
+    });
+  }
+
+  async removeMine(userId: string): Promise<boolean> {
+    const result = await this.db.playPlayerListing.deleteMany({ where: { userId } });
+    return result.count > 0;
+  }
+
+  resolveTarget(listingId: string, lookingFor: PlayLookingFor) {
+    return this.db.playPlayerListing
+      .findFirst({
+        where: { id: listingId, lookingFor },
+        select: { id: true, userId: true },
+      })
+      .then((listing) => (listing ? { listingId: listing.id, userId: listing.userId } : null));
+  }
+
+  async listByUserIds(userIds: string[], lookingFor: PlayLookingFor) {
+    if (!userIds.length) return [];
+    const listings = await this.db.playPlayerListing.findMany({
+      where: { userId: { in: userIds }, lookingFor },
+      select: { id: true, userId: true },
+    });
+    return listings.map((listing) => ({
+      listingId: listing.id,
+      userId: listing.userId,
     }));
-  }
-  listFormations(eventId: string) {
-    return this.db.formation.findMany({
-      where: { playEventId: eventId, deletedAt: null },
-      include: {
-        slots: {
-          include: {
-            user: {
-              select: { id: true, username: true, firstName: true, lastName: true, photoUrl: true },
-            },
-          },
-        },
-      },
-      orderBy: { updatedAt: 'desc' },
-    });
-  }
-  async createFormation(userId: string, eventId: string, input: FormationSaveInput) {
-    return this.db.formation.create({
-      data: {
-        playEventId: eventId,
-        createdByUserId: userId,
-        name: input.name,
-        format: input.format,
-        published: input.published,
-        slots: {
-          create: input.slots.map((slot) => ({
-            userId: slot.userId || null,
-            team: slot.team,
-            position: slot.position,
-            label: slot.label,
-            x: slot.x,
-            y: slot.y,
-          })),
-        },
-      },
-      include: { slots: true },
-    });
-  }
-  async updateFormation(formationId: string, input: FormationSaveInput) {
-    return this.db.$transaction(async (tx) => {
-      const formation = await tx.formation.findFirst({
-        where: { id: formationId, deletedAt: null },
-      });
-      if (!formation) throw new AppError(404, 'FORMATION_NOT_FOUND', 'Formation not found.');
-      await tx.formationSlot.deleteMany({ where: { formationId } });
-      return tx.formation.update({
-        where: { id: formationId },
-        data: {
-          name: input.name,
-          format: input.format,
-          published: input.published,
-          slots: {
-            create: input.slots.map((slot) => ({
-              userId: slot.userId || null,
-              team: slot.team,
-              position: slot.position,
-              label: slot.label,
-              x: slot.x,
-              y: slot.y,
-            })),
-          },
-        },
-        include: { slots: true },
-      });
-    });
-  }
-  publishFormation(formationId: string) {
-    return this.db.formation.update({ where: { id: formationId }, data: { published: true } });
   }
 }

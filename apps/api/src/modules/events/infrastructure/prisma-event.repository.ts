@@ -1,759 +1,1011 @@
-import { Prisma } from '@hooma/database';
-import type { EventCreateInput, EventUpdateInput } from '@hooma/contracts';
-import type { TransactionHandle } from '../../../application/unit-of-work.js';
-import type { DatabaseClient } from '../../../infrastructure/database/prisma.js';
-import { transactionClient } from '../../../infrastructure/database/unit-of-work.js';
-import { decodeTimeIdCursor, encodeTimeIdCursor } from '../../../infrastructure/database/cursor.js';
-import { AppError } from '../../../http/errors/app-error.js';
+import type { EventCreateInput, EventFormationInput, EventUpdateInput } from "@hooma/contracts";
+import {
+  WATCH_CULTURAL_POSTER_RECONCILE_TOPIC,
+  WATCH_MATCH_LOGO_RECONCILE_TOPIC,
+} from "@hooma/contracts/events";
+import { Prisma, type PrismaClient } from "@hooma/database";
+import { eventChatWindow, eventCheckInOpensAt } from "../domain/event-policy.js";
 import type {
+  EventAccessRecord,
+  EventOpenPlayListInput,
+  EventPublicListInput,
   EventRepository,
-  RsvpCancellationPreparation,
-  RsvpJoinPreparation,
-  RsvpRepository,
-} from '../application/event-repository.js';
+} from "../application/event.repository.js";
 
-type WatchFanHubLocation = {
-  venueName: string;
-  address: string | null;
-  latitude: Prisma.Decimal;
-  longitude: Prisma.Decimal;
-};
-
-const watchDetailsInclude = {
-  homeClub: true,
-  awayClub: true,
-  fanHub: {
-    include: {
-      place: {
-        include: {
-          menuItems: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' as const } },
-        },
-      },
+const publicEventSelect = Prisma.validator<Prisma.EventSelect>()({
+  id: true,
+  communityId: true,
+  placeId: true,
+  createdByUserId: true,
+  type: true,
+  status: true,
+  title: true,
+  description: true,
+  startsAt: true,
+  endsAt: true,
+  timezone: true,
+  venueName: true,
+  address: true,
+  capacity: true,
+  waitlistEnabled: true,
+  entryFeeMinor: true,
+  currency: true,
+  community: { select: { id: true, name: true, slug: true } },
+  place: {
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      address: true,
+      city: true,
+      houma: true,
+      category: true,
+      archivedAt: true,
+      ownerships: { where: { revokedAt: null }, select: { userId: true } },
     },
   },
+  playDetails: true,
+  watchDetails: true,
+  _count: {
+    select: {
+      rsvps: { where: { status: { in: ["CONFIRMED", "ATTENDED"] } } },
+      checkIns: true,
+    },
+  },
+});
+
+const playerInviteSelect = Prisma.validator<Prisma.EventPlayerInviteSelect>()({
+  id: true,
+  eventId: true,
+  targetUserId: true,
+  invitedByUserId: true,
+  status: true,
+});
+
+type PublicEventRow = Prisma.EventGetPayload<{ select: typeof publicEventSelect }>;
+type CulturalDetails = {
+  eventId: string;
+  culturalCategory: string;
+  imageUrl: string | null;
 };
 
-export function eventLocationFromFanHub(fanHub: WatchFanHubLocation) {
-  return {
-    venueName: fanHub.venueName,
-    address: fanHub.address,
-    latitude: fanHub.latitude,
-    longitude: fanHub.longitude,
-  };
-}
-
 export class PrismaEventRepository implements EventRepository {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(private readonly db: PrismaClient) {}
 
-  async listForUser(
-    userId: string,
-    input: {
-      communityId?: string;
-      type?: 'PLAY' | 'WATCH';
-      from: Date;
-      cursor?: string;
-      limit: number;
-    },
-  ) {
-    const cursor = input.cursor ? decodeTimeIdCursor(input.cursor, 'Event') : null;
+  async listPublic(input: EventPublicListInput) {
+    if (input.type === "PLAY") return { items: [], nextCursor: null };
     const rows = await this.db.event.findMany({
       where: {
-        deletedAt: null,
-        status: 'PUBLISHED',
+        type: "WATCH",
+        place: { is: { moderationStatus: "APPROVED", archivedAt: null } },
+        status: "PUBLISHED",
         startsAt: { gte: input.from },
-        ...(input.communityId
-          ? { communityId: input.communityId }
-          : { community: { memberships: { some: { userId, status: 'ACTIVE' } } } }),
-        ...(input.type ? { type: input.type } : {}),
-        ...(cursor
-          ? {
-              OR: [{ startsAt: { gt: cursor.at } }, { startsAt: cursor.at, id: { gt: cursor.id } }],
-            }
-          : {}),
+        ...(input.communityId ? { communityId: input.communityId } : {}),
+        ...(input.placeId ? { placeId: input.placeId } : {}),
       },
-      include: {
-        community: { select: { id: true, name: true, avatarUrl: true } },
-        playDetails: true,
-        watchDetails: { include: watchDetailsInclude },
-        paymentMethods: { where: { enabled: true }, orderBy: { sortOrder: 'asc' } },
-        rsvps: {
-          where: { userId },
-          select: {
-            id: true,
-            status: true,
-            seatHoldExpiresAt: true,
-            paymentIntent: {
-              select: {
-                id: true,
-                status: true,
-                selectedMethod: true,
-                amountMinor: true,
-                currency: true,
-              },
-            },
-          },
-        },
-        _count: {
-          select: { rsvps: { where: { status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } } } },
-        },
-      },
-      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: input.limit + 1,
+      ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+      select: publicEventSelect,
     });
-
-    const hasMore = rows.length > input.limit;
-    const items = hasMore ? rows.slice(0, input.limit) : rows;
-    return {
-      items,
-      nextCursor:
-        hasMore && items.at(-1)
-          ? encodeTimeIdCursor(items.at(-1)!.startsAt, items.at(-1)!.id)
-          : null,
-    };
+    return this.serializePage(rows, input.limit, true);
   }
 
-  async create(userId: string, input: EventCreateInput) {
-    return this.db.$transaction(
-      async (tx) => {
-        const watchFanHub =
-          input.type === 'WATCH' && input.fanHubId
-            ? await tx.fanHub.findFirst({
-                where: { id: input.fanHubId, deletedAt: null },
-                select: {
-                  id: true,
-                  communityId: true,
-                  venueName: true,
-                  address: true,
-                  latitude: true,
-                  longitude: true,
-                },
-              })
-            : null;
-        if (input.type === 'WATCH' && !watchFanHub) {
-          throw new AppError(404, 'FAN_HUB_NOT_FOUND', 'Fan Hub not found');
-        }
-        if (
-          input.type === 'WATCH' &&
-          watchFanHub &&
-          watchFanHub.communityId !== null &&
-          watchFanHub.communityId !== input.communityId
-        ) {
-          throw new AppError(
-            409,
-            'FAN_HUB_COMMUNITY_MISMATCH',
-            'The selected Fan Hub is not available to this community.',
-          );
-        }
-
-        const event = await tx.event.create({
-          data: {
-            communityId: input.communityId,
-            createdByUserId: userId,
-            type: input.type,
-            title: input.title,
-            description: input.description || null,
-            startsAt: input.startsAt,
-            endsAt: input.endsAt || null,
-            timezone: input.timezone,
-            ...(input.type === 'WATCH' && watchFanHub
-              ? eventLocationFromFanHub(watchFanHub)
-              : {
-                  venueName: input.venueName || null,
-                  address: input.address || null,
-                  latitude: input.latitude ?? null,
-                  longitude: input.longitude ?? null,
-                }),
-            capacity: input.capacity ?? null,
-            waitlistEnabled: input.waitlistEnabled,
-            cashRsvpPolicy: input.cashRsvpPolicy,
-          },
-        });
-
-        if (input.type === 'PLAY') {
-          await tx.playEventDetails.create({
-            data: {
-              eventId: event.id,
-              pitchType: input.pitchType,
-              skillLevel: input.skillLevel,
-              format: input.format,
-              entryFeeMinor: input.entryFeeMinor,
-              currency: input.currency,
-              paymentRequired: input.paymentRequired,
-            },
-          });
-          if (input.paymentRequired) {
-            for (const [sortOrder, method] of input.acceptedPaymentMethods.entries()) {
-              await tx.eventPaymentMethod.create({
-                data: { eventId: event.id, method, enabled: true, sortOrder },
-              });
-            }
-          }
-        } else {
-          await tx.watchEventDetails.create({
-            data: {
-              eventId: event.id,
-              homeClubId: input.homeClubId || null,
-              awayClubId: input.awayClubId || null,
-              fanHubId: input.fanHubId || null,
-            },
-          });
-        }
-
-        const closeBase = input.endsAt ?? new Date(input.startsAt.getTime() + 3 * 60 * 60_000);
-        await tx.eventChatRoom.create({
-          data: {
-            eventId: event.id,
-            opensAt: new Date(input.startsAt.getTime() - 24 * 60 * 60_000),
-            closesAt: new Date(closeBase.getTime() + 6 * 60 * 60_000),
-          },
-        });
-
-        return tx.event.findUniqueOrThrow({
-          where: { id: event.id },
-          include: {
-            playDetails: true,
-            watchDetails: { include: watchDetailsInclude },
-            paymentMethods: true,
-            chatRoom: true,
-          },
-        });
+  async listOpenPlay(input: EventOpenPlayListInput) {
+    const rows = await this.db.event.findMany({
+      where: {
+        type: "PLAY",
+        playDetails: { is: { visibility: "OPEN" } },
+        status: "PUBLISHED",
+        startsAt: { gte: input.from },
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: input.limit + 1,
+      ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+      select: publicEventSelect,
+    });
+    return this.serializePage(rows, input.limit, false);
   }
 
-  async update(eventId: string, actorUserId: string, input: EventUpdateInput, requestId: string) {
-    return this.db.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
-        const event = await tx.event.findFirst({ where: { id: eventId, deletedAt: null } });
-        if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-        if (event.status === 'CANCELLED') {
-          throw new AppError(409, 'EVENT_CANCELLED', 'A cancelled event cannot be edited.');
-        }
-
-        const nextStartsAt = input.startsAt ?? event.startsAt;
-        const nextEndsAt = input.endsAt === undefined ? event.endsAt : input.endsAt;
-        if (nextEndsAt && nextEndsAt <= nextStartsAt) {
-          throw new AppError(
-            400,
-            'EVENT_TIME_INVALID',
-            'Event end time must be after its start time.',
-          );
-        }
-
-        if (input.capacity !== undefined && input.capacity !== null) {
-          const occupied = await tx.eventRsvp.count({
-            where: { eventId, status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } },
-          });
-          if (input.capacity < occupied) {
-            throw new AppError(
-              409,
-              'EVENT_CAPACITY_BELOW_OCCUPANCY',
-              `Capacity cannot be lower than the ${occupied} currently reserved seats.`,
-            );
-          }
-        }
-
-        const locationInputPresent =
-          input.venueName !== undefined ||
-          input.address !== undefined ||
-          input.latitude !== undefined ||
-          input.longitude !== undefined;
-        const watchFanHub =
-          event.type === 'WATCH' && locationInputPresent
-            ? await tx.watchEventDetails.findUnique({
-                where: { eventId },
-                select: {
-                  fanHub: {
-                    select: {
-                      venueName: true,
-                      address: true,
-                      latitude: true,
-                      longitude: true,
-                    },
-                  },
-                },
-              })
-            : null;
-        const watchLocationData = watchFanHub?.fanHub
-          ? eventLocationFromFanHub(watchFanHub.fanHub)
-          : null;
-
-        const updated = await tx.event.update({
-          where: { id: eventId },
-          data: {
-            ...(input.title !== undefined ? { title: input.title } : {}),
-            ...(input.description !== undefined ? { description: input.description } : {}),
-            ...(input.startsAt !== undefined ? { startsAt: input.startsAt } : {}),
-            ...(input.endsAt !== undefined ? { endsAt: input.endsAt } : {}),
-            ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
-            ...(watchLocationData ??
-              (event.type === 'WATCH'
-                ? {}
-                : {
-                    ...(input.venueName !== undefined ? { venueName: input.venueName } : {}),
-                    ...(input.address !== undefined ? { address: input.address } : {}),
-                    ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
-                    ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
-                  })),
-            ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
-            ...(input.waitlistEnabled !== undefined
-              ? { waitlistEnabled: input.waitlistEnabled }
-              : {}),
-            ...(input.cashRsvpPolicy !== undefined ? { cashRsvpPolicy: input.cashRsvpPolicy } : {}),
-          },
-        });
-
-        if (input.startsAt !== undefined || input.endsAt !== undefined) {
-          const closeBase = nextEndsAt ?? new Date(nextStartsAt.getTime() + 3 * 60 * 60_000);
-          await tx.eventChatRoom.updateMany({
-            where: { eventId },
-            data: {
-              opensAt: new Date(nextStartsAt.getTime() - 24 * 60 * 60_000),
-              closesAt: new Date(closeBase.getTime() + 6 * 60 * 60_000),
-            },
-          });
-        }
-
-        await tx.auditLog.create({
-          data: {
-            actorUserId,
-            communityId: event.communityId,
-            action: 'EVENT_UPDATED',
-            entityType: 'Event',
-            entityId: eventId,
-            beforeJson: {
-              title: event.title,
-              startsAt: event.startsAt.toISOString(),
-              endsAt: event.endsAt?.toISOString() ?? null,
-              capacity: event.capacity,
-            },
-            afterJson: {
-              title: updated.title,
-              startsAt: updated.startsAt.toISOString(),
-              endsAt: updated.endsAt?.toISOString() ?? null,
-              capacity: updated.capacity,
-            },
-            requestId,
-          },
-        });
-        await tx.outboxEvent.create({
-          data: {
-            eventType: 'EVENT_UPDATED',
-            aggregateType: 'Event',
-            aggregateId: eventId,
-            payload: { eventId, communityId: event.communityId },
-          },
-        });
-        return updated;
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
-  }
-
-  async get(eventId: string, userId: string) {
-    const event = await this.db.event.findFirst({
+  async getPublic(eventId: string) {
+    const row = await this.db.event.findFirst({
       where: {
         id: eventId,
-        deletedAt: null,
-        community: { memberships: { some: { userId, status: 'ACTIVE' } } },
+        status: { in: ["PUBLISHED", "COMPLETED"] },
+        OR: [
+          { type: "PLAY" },
+          {
+            type: "WATCH",
+            place: { is: { moderationStatus: "APPROVED", archivedAt: null } },
+          },
+        ],
       },
-      include: {
-        community: true,
-        createdBy: {
-          select: { id: true, username: true, firstName: true, lastName: true, photoUrl: true },
-        },
-        playDetails: {
-          include: {
-            formations: {
-              where: { deletedAt: null },
-              include: { slots: true },
-              orderBy: { updatedAt: 'desc' },
-              take: 3,
-            },
-          },
-        },
-        watchDetails: { include: watchDetailsInclude },
-        paymentMethods: { where: { enabled: true }, orderBy: { sortOrder: 'asc' } },
-        rsvps: {
-          include: { user: { include: { profile: true } }, paymentIntent: true },
-          orderBy: { createdAt: 'asc' },
-        },
-        requests: {
-          where: {
-            deletedAt: null,
-            status: { in: ['OPEN', 'PARTIAL'] },
-            expiresAt: { gt: new Date() },
-          },
-        },
-        rideOffers: {
-          where: { deletedAt: null, status: { in: ['OPEN', 'FULL'] } },
-          include: { matches: true },
-        },
-        fundraisers: {
-          where: { deletedAt: null, status: 'OPEN' },
-          include: { contributions: { where: { status: 'PAID' } } },
-        },
-        chatRoom: true,
+      select: publicEventSelect,
+    });
+    if (!row) return null;
+    const [cultural, cover] = await Promise.all([
+      row.type === "WATCH"
+        ? this.db.watchCulturalEventDetails.findUnique({ where: { eventId } })
+        : null,
+      row.placeId
+        ? this.db.placeImage.findFirst({
+            where: { placeId: row.placeId },
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            select: { imageUrl: true },
+          })
+        : null,
+    ]);
+    return serializePublicEvent(row, cultural ?? undefined, cover?.imageUrl ?? null);
+  }
+
+  async access(eventId: string): Promise<EventAccessRecord | null> {
+    const event = await this.db.event.findUnique({
+      where: { id: eventId },
+      select: {
+        communityId: true,
+        placeId: true,
+        type: true,
+        createdByUserId: true,
+        status: true,
+        startsAt: true,
+        entryFeeMinor: true,
+        playDetails: { select: { visibility: true, format: true } },
       },
     });
     if (!event) return null;
-
-    const waitlist = event.rsvps
-      .filter((rsvp) => rsvp.status === 'WAITLISTED')
-      .sort((a, b) => {
-        const left = a.waitlistSequence ?? 9_999_999_999n;
-        const right = b.waitlistSequence ?? 9_999_999_999n;
-        return left < right ? -1 : left > right ? 1 : 0;
-      });
-    const positions = new Map(waitlist.map((rsvp, index) => [rsvp.id, index + 1]));
-
-    const play = event.playDetails
-      ? (() => {
-          const { formations, ...details } = event.playDetails;
-          return { details, formations };
-        })()
-      : { details: null, formations: [] };
-
-    return {
-      ...event,
-      playDetails: play.details,
-      formations: play.formations,
-      rsvps: event.rsvps.map((rsvp) => ({
-        ...rsvp,
-        waitlistSequence: undefined,
-        waitlistPosition: rsvp.status === 'WAITLISTED' ? (positions.get(rsvp.id) ?? null) : null,
-      })),
+    const base = {
+      communityId: event.communityId,
+      placeId: event.placeId,
+      type: event.type,
+      createdByUserId: event.createdByUserId,
+      status: event.status,
+      startsAt: event.startsAt,
+      entryFeeMinor: event.entryFeeMinor,
+      playVisibility: event.playDetails?.visibility ?? null,
+      playFormat: event.playDetails?.format ?? null,
     };
+    if (event.type !== "WATCH") return { ...base, watchKind: null };
+    const cultural = await this.db.watchCulturalEventDetails.findUnique({
+      where: { eventId },
+      select: { eventId: true },
+    });
+    return { ...base, watchKind: cultural ? "CULTURAL" : "MATCH" };
   }
 
-  async communityIdForEvent(eventId: string) {
-    return (
-      (
-        await this.db.event.findFirst({
-          where: { id: eventId, deletedAt: null },
-          select: { communityId: true },
-        })
-      )?.communityId ?? null
+  async canAccessPlay(eventId: string, userId: string): Promise<boolean> {
+    return Boolean(
+      await this.db.event.findFirst({
+        where: {
+          id: eventId,
+          type: "PLAY",
+          status: { in: ["PUBLISHED", "COMPLETED"] },
+          OR: [
+            { playDetails: { is: { visibility: "OPEN" } } },
+            { createdByUserId: userId },
+            {
+              community: {
+                is: {
+                  memberships: {
+                    some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } },
+                  },
+                },
+              },
+            },
+            {
+              rsvps: { some: { userId, status: { in: ["CONFIRMED", "WAITLISTED", "ATTENDED"] } } },
+            },
+            {
+              playerInvites: {
+                some: { targetUserId: userId, status: { in: ["PENDING", "ACCEPTED"] } },
+              },
+            },
+          ],
+        },
+        select: { id: true },
+      }),
     );
   }
 
-  async cancel(eventId: string, actorUserId: string, requestId: string, handle: TransactionHandle) {
-    const tx = transactionClient(handle);
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
-    const event = await tx.event.findFirst({
-      where: { id: eventId, deletedAt: null },
-      include: {
-        rsvps: {
-          where: { status: { in: ['CONFIRMED', 'PENDING_PAYMENT', 'WAITLISTED'] } },
-          include: { paymentIntent: true },
+  getRsvp(eventId: string, userId: string) {
+    return this.db.eventRsvp.findUnique({
+      where: { eventId_userId: { eventId, userId } },
+      select: { status: true },
+    });
+  }
+
+  async formationRoster(eventId: string) {
+    const rows = await this.db.eventRsvp.findMany({
+      where: { eventId, status: { in: ["CONFIRMED", "ATTENDED"] } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        userId: true,
+        status: true,
+        user: {
+          select: {
+            presentation: { select: { displayName: true, username: true, photoUrl: true } },
+          },
         },
       },
     });
-    if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-    if (event.status === 'CANCELLED') {
-      return { event, pendingPaymentIntentIds: [] };
-    }
+    return rows.map((row) => ({
+      userId: row.userId,
+      status: row.status as "CONFIRMED" | "ATTENDED",
+      presentation: row.user.presentation,
+    }));
+  }
 
-    const pendingPaymentIntentIds: string[] = [];
-    const cancellableRsvpIds: string[] = [];
-    for (const rsvp of event.rsvps) {
-      if (
-        rsvp.paymentIntent &&
-        ['CREATED', 'AWAITING_PAYMENT', 'AWAITING_CASH'].includes(rsvp.paymentIntent.status)
-      ) {
-        pendingPaymentIntentIds.push(rsvp.paymentIntent.id);
-        cancellableRsvpIds.push(rsvp.id);
-        continue;
-      }
-      if (!rsvp.paymentIntent || rsvp.status === 'WAITLISTED') {
-        cancellableRsvpIds.push(rsvp.id);
-      }
-      // A confirmed RSVP with a PAID intent deliberately remains confirmed until the
-      // cash settlement is explicitly voided/refunded. This preserves refund history.
-    }
-
-    if (cancellableRsvpIds.length) {
-      await tx.eventRsvp.updateMany({
-        where: { id: { in: cancellableRsvpIds } },
-        data: { status: 'CANCELLED' },
+  async create(userId: string, input: EventCreateInput) {
+    const startsAt = new Date(input.startsAt);
+    const endsAt = input.endsAt ? new Date(input.endsAt) : null;
+    const chatWindow = eventChatWindow(startsAt, endsAt);
+    const title =
+      input.type === "WATCH" && input.watch?.kind === "MATCH"
+        ? `${input.watch.teamOneName} vs ${input.watch.teamTwoName}`
+        : input.title;
+    return this.db.$transaction(async (tx) => {
+      const event = await tx.event.create({
+        data: {
+          communityId: input.communityId ?? null,
+          placeId: input.placeId ?? null,
+          createdByUserId: userId,
+          type: input.type,
+          title,
+          description: input.description ?? null,
+          startsAt,
+          endsAt,
+          timezone: input.timezone,
+          venueName: input.type === "PLAY" ? (input.venueName ?? null) : null,
+          address: input.type === "PLAY" ? (input.address ?? null) : null,
+          capacity: input.capacity ?? null,
+          waitlistEnabled: input.waitlistEnabled,
+          entryFeeMinor: BigInt(input.entryFeeMinor),
+          currency: input.currency.toUpperCase(),
+        },
       });
-    }
+      if (input.type === "PLAY" && input.play) {
+        await tx.playEventDetails.create({
+          data: {
+            eventId: event.id,
+            pitchType: input.play.pitchType,
+            skillLevel: input.play.skillLevel,
+            format: input.play.format,
+            visibility: input.play.visibility,
+          },
+        });
+      }
+      if (input.type === "WATCH" && input.watch?.kind === "MATCH") {
+        await tx.watchEventDetails.create({
+          data: {
+            eventId: event.id,
+            teamOneName: input.watch.teamOneName,
+            teamOneLogoUrl: input.watch.teamOneLogoUrl ?? null,
+            teamTwoName: input.watch.teamTwoName,
+            teamTwoLogoUrl: input.watch.teamTwoLogoUrl ?? null,
+          },
+        });
+      }
+      if (input.type === "WATCH" && input.watch?.kind === "CULTURAL") {
+        await tx.watchCulturalEventDetails.create({
+          data: {
+            eventId: event.id,
+            culturalCategory: input.watch.culturalCategory,
+            imageUrl: input.watch.imageUrl ?? null,
+          },
+        });
+      }
+      await tx.eventChatRoom.create({ data: { eventId: event.id, ...chatWindow } });
+      const created = await tx.event.findUniqueOrThrow({
+        where: { id: event.id },
+        select: publicEventSelect,
+      });
+      const [cultural, cover] = await Promise.all([
+        input.type === "WATCH" && input.watch?.kind === "CULTURAL"
+          ? tx.watchCulturalEventDetails.findUnique({ where: { eventId: event.id } })
+          : null,
+        created.placeId
+          ? tx.placeImage.findFirst({
+              where: { placeId: created.placeId },
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+              select: { imageUrl: true },
+            })
+          : null,
+      ]);
+      return serializePublicEvent(created, cultural ?? undefined, cover?.imageUrl ?? null);
+    });
+  }
 
-    const updated = await tx.event.update({
-      where: { id: eventId },
-      data: { status: 'CANCELLED' },
+  async update(eventId: string, input: EventUpdateInput) {
+    return this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const current = await tx.event.findUniqueOrThrow({ where: { id: eventId } });
+      if (current.status !== "PUBLISHED") throw new Error("EVENT_NOT_EDITABLE");
+      const currentCultural =
+        current.type === "WATCH"
+          ? await tx.watchCulturalEventDetails.findUnique({ where: { eventId } })
+          : null;
+      const currentWatchKind =
+        current.type === "WATCH" ? (currentCultural ? "CULTURAL" : "MATCH") : null;
+      if (input.watch && currentWatchKind && input.watch.kind !== currentWatchKind) {
+        throw new Error("WATCH_EVENT_KIND_IMMUTABLE");
+      }
+      const startsAt = input.startsAt ? new Date(input.startsAt) : current.startsAt;
+      const endsAt =
+        input.endsAt === undefined ? current.endsAt : input.endsAt ? new Date(input.endsAt) : null;
+      if (endsAt && endsAt <= startsAt) throw new Error("EVENT_TIME_INVALID");
+      const data: Prisma.EventUpdateInput = {
+        ...(input.watch?.kind === "MATCH"
+          ? { title: `${input.watch.teamOneName} vs ${input.watch.teamTwoName}` }
+          : input.title !== undefined
+            ? { title: input.title }
+            : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.startsAt !== undefined ? { startsAt } : {}),
+        ...(input.endsAt !== undefined ? { endsAt } : {}),
+        ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+        ...(current.type === "PLAY" && input.venueName !== undefined
+          ? { venueName: input.venueName }
+          : {}),
+        ...(current.type === "PLAY" && input.address !== undefined
+          ? { address: input.address }
+          : {}),
+        ...(input.capacity !== undefined ? { capacity: input.capacity } : {}),
+        ...(input.waitlistEnabled !== undefined ? { waitlistEnabled: input.waitlistEnabled } : {}),
+      };
+      await tx.event.update({ where: { id: eventId }, data });
+      if (current.type === "PLAY" && input.play) {
+        await tx.playEventDetails.update({
+          where: { eventId },
+          data: { visibility: input.play.visibility },
+        });
+      }
+      if (current.type === "WATCH" && input.watch?.kind === "MATCH") {
+        await tx.$queryRaw`SELECT "eventId" FROM "WatchEventDetails" WHERE "eventId" = ${eventId} FOR UPDATE`;
+        const existingMatch = await tx.watchEventDetails.findUnique({ where: { eventId } });
+        await tx.watchEventDetails.upsert({
+          where: { eventId },
+          create: {
+            eventId,
+            teamOneName: input.watch.teamOneName,
+            teamOneLogoUrl: input.watch.teamOneLogoUrl ?? null,
+            teamTwoName: input.watch.teamTwoName,
+            teamTwoLogoUrl: input.watch.teamTwoLogoUrl ?? null,
+          },
+          update: {
+            teamOneName: input.watch.teamOneName,
+            teamTwoName: input.watch.teamTwoName,
+            ...(input.watch.teamOneLogoUrl !== undefined
+              ? {
+                  teamOneLogoUrl: input.watch.teamOneLogoUrl,
+                  teamOneLogoMediaId: null,
+                  teamOneLogoObjectKey: null,
+                  teamOneLogoContentType: null,
+                  teamOneLogoSizeBytes: null,
+                }
+              : {}),
+            ...(input.watch.teamTwoLogoUrl !== undefined
+              ? {
+                  teamTwoLogoUrl: input.watch.teamTwoLogoUrl,
+                  teamTwoLogoMediaId: null,
+                  teamTwoLogoObjectKey: null,
+                  teamTwoLogoContentType: null,
+                  teamTwoLogoSizeBytes: null,
+                }
+              : {}),
+          },
+        });
+        if (
+          input.watch.teamOneLogoUrl !== undefined &&
+          existingMatch?.teamOneLogoMediaId &&
+          existingMatch.teamOneLogoObjectKey
+        )
+          await enqueueMatchLogoCleanup(
+            tx,
+            eventId,
+            "teamOne",
+            existingMatch.teamOneLogoMediaId,
+            existingMatch.teamOneLogoObjectKey,
+          );
+        if (
+          input.watch.teamTwoLogoUrl !== undefined &&
+          existingMatch?.teamTwoLogoMediaId &&
+          existingMatch.teamTwoLogoObjectKey
+        )
+          await enqueueMatchLogoCleanup(
+            tx,
+            eventId,
+            "teamTwo",
+            existingMatch.teamTwoLogoMediaId,
+            existingMatch.teamTwoLogoObjectKey,
+          );
+      }
+      if (current.type === "WATCH" && input.watch?.kind === "CULTURAL") {
+        const replacesPoster = Object.prototype.hasOwnProperty.call(input.watch, "imageUrl");
+        await tx.watchCulturalEventDetails.update({
+          where: { eventId },
+          data: {
+            culturalCategory: input.watch.culturalCategory,
+            ...(replacesPoster
+              ? {
+                  imageUrl: input.watch.imageUrl ?? null,
+                  posterMediaId: null,
+                  posterObjectKey: null,
+                  posterContentType: null,
+                  posterSizeBytes: null,
+                }
+              : {}),
+          },
+        });
+        if (replacesPoster && currentCultural?.posterMediaId && currentCultural.posterObjectKey) {
+          await tx.outboxEvent.create({
+            data: {
+              id: currentCultural.posterMediaId,
+              topic: WATCH_CULTURAL_POSTER_RECONCILE_TOPIC,
+              aggregateType: "WatchCulturalEventDetails",
+              aggregateId: eventId,
+              payload: {
+                eventId,
+                mediaId: currentCultural.posterMediaId,
+                objectKey: currentCultural.posterObjectKey,
+              },
+              availableAt: new Date(),
+            },
+          });
+        }
+      }
+      await tx.eventChatRoom.update({
+        where: { eventId },
+        data: eventChatWindow(startsAt, endsAt),
+      });
+      const updated = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: publicEventSelect,
+      });
+      const [cultural, cover] = await Promise.all([
+        current.type === "WATCH"
+          ? tx.watchCulturalEventDetails.findUnique({ where: { eventId } })
+          : null,
+        updated.placeId
+          ? tx.placeImage.findFirst({
+              where: { placeId: updated.placeId },
+              orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+              select: { imageUrl: true },
+            })
+          : null,
+      ]);
+      return serializePublicEvent(updated, cultural ?? undefined, cover?.imageUrl ?? null);
     });
-    await tx.auditLog.create({
-      data: {
-        actorUserId,
-        communityId: event.communityId,
-        action: 'EVENT_CANCELLED',
-        entityType: 'Event',
-        entityId: eventId,
-        beforeJson: { status: event.status },
-        afterJson: { status: 'CANCELLED' },
-        requestId,
+  }
+
+  async cancel(eventId: string) {
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { status: true },
+      });
+      if (event.status !== "PUBLISHED") throw new Error("EVENT_NOT_CANCELLABLE");
+      await tx.event.update({ where: { id: eventId }, data: { status: "CANCELLED" } });
+      await tx.eventPlayerInvite.updateMany({
+        where: { eventId, status: "PENDING" },
+        data: { status: "CANCELLED", respondedAt: now },
+      });
+    });
+    return { cancelled: true };
+  }
+
+  async complete(eventId: string) {
+    const now = new Date();
+    await this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { status: true },
+      });
+      if (event.status !== "PUBLISHED") throw new Error("EVENT_NOT_COMPLETABLE");
+      await tx.event.update({ where: { id: eventId }, data: { status: "COMPLETED" } });
+      await tx.eventPlayerInvite.updateMany({
+        where: { eventId, status: "PENDING" },
+        data: { status: "CANCELLED", respondedAt: now },
+      });
+    });
+    return this.getPublic(eventId);
+  }
+
+  join(eventId: string, userId: string) {
+    return this.db.$transaction((tx) => joinEvent(tx, eventId, userId));
+  }
+
+  async cancelRsvp(eventId: string, userId: string) {
+    return this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const existing = await tx.eventRsvp.findUnique({
+        where: { eventId_userId: { eventId, userId } },
+      });
+      if (!existing || existing.status === "CANCELLED")
+        return { cancelled: false, promotedUserId: null };
+      if (existing.status === "ATTENDED") throw new Error("RSVP_ALREADY_ATTENDED");
+      await tx.eventRsvp.update({
+        where: { id: existing.id },
+        data: { status: "CANCELLED", waitlistSequence: null },
+      });
+      await tx.formationSlot.updateMany({
+        where: { userId, formation: { eventId } },
+        data: { userId: null },
+      });
+      let promotedUserId: string | null = null;
+      if (existing.status === "CONFIRMED") {
+        const next = await tx.eventRsvp.findFirst({
+          where: { eventId, status: "WAITLISTED" },
+          orderBy: [{ waitlistSequence: "asc" }, { createdAt: "asc" }],
+        });
+        if (next) {
+          await tx.eventRsvp.update({
+            where: { id: next.id },
+            data: { status: "CONFIRMED", waitlistSequence: null },
+          });
+          promotedUserId = next.userId;
+        }
+      }
+      return { cancelled: true, promotedUserId };
+    });
+  }
+
+  async listManagedPlayEvents(userId: string) {
+    const rows = await this.db.event.findMany({
+      where: {
+        type: "PLAY",
+        status: "PUBLISHED",
+        OR: [
+          { createdByUserId: userId },
+          {
+            community: {
+              is: {
+                memberships: {
+                  some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } },
+                },
+              },
+            },
+          },
+        ],
       },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      select: publicEventSelect,
     });
-    await tx.outboxEvent.create({
-      data: {
-        eventType: 'EVENT_CANCELLED',
-        aggregateType: 'Event',
-        aggregateId: eventId,
-        payload: { eventId, communityId: event.communityId },
+    return rows.map((event) => serializePublicEvent(event));
+  }
+
+  upsertPlayerInvite(eventId: string, targetUserId: string, invitedByUserId: string) {
+    return this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { type: true, status: true },
+      });
+      if (event.type !== "PLAY" || event.status !== "PUBLISHED")
+        throw new Error("EVENT_INVITE_NOT_AVAILABLE");
+      const rsvp = await tx.eventRsvp.findUnique({
+        where: { eventId_userId: { eventId, userId: targetUserId } },
+        select: { status: true },
+      });
+      if (rsvp && ["CONFIRMED", "WAITLISTED", "ATTENDED"].includes(rsvp.status))
+        throw new Error("EVENT_INVITE_ALREADY_JOINED");
+      return tx.eventPlayerInvite.upsert({
+        where: { eventId_targetUserId: { eventId, targetUserId } },
+        create: { eventId, targetUserId, invitedByUserId },
+        update: {
+          invitedByUserId,
+          status: "PENDING",
+          respondedAt: null,
+          createdAt: new Date(),
+        },
+        include: {
+          event: {
+            select: {
+              id: true,
+              title: true,
+              startsAt: true,
+              timezone: true,
+              venueName: true,
+              address: true,
+            },
+          },
+        },
+      });
+    });
+  }
+
+  listIncomingPlayerInvites(targetUserId: string) {
+    return this.db.eventPlayerInvite.findMany({
+      where: {
+        targetUserId,
+        status: "PENDING",
+        event: { type: "PLAY", status: "PUBLISHED" },
       },
+      include: {
+        event: {
+          select: {
+            id: true,
+            title: true,
+            startsAt: true,
+            timezone: true,
+            venueName: true,
+            address: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
     });
-    return { event: updated, pendingPaymentIntentIds };
+  }
+
+  listPendingPlayerInvitesForManager(userId: string) {
+    return this.db.eventPlayerInvite.findMany({
+      where: {
+        status: "PENDING",
+        event: {
+          type: "PLAY",
+          status: "PUBLISHED",
+          OR: [
+            { createdByUserId: userId },
+            {
+              community: {
+                is: {
+                  memberships: {
+                    some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+      select: playerInviteSelect,
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  getPlayerInviteForTarget(inviteId: string, targetUserId: string) {
+    return this.db.eventPlayerInvite.findFirst({
+      where: { id: inviteId, targetUserId },
+      select: playerInviteSelect,
+    });
+  }
+
+  acceptPlayerInvite(inviteId: string, targetUserId: string) {
+    return this.db.$transaction(async (tx) => {
+      const invite = await tx.eventPlayerInvite.findFirst({
+        where: { id: inviteId, targetUserId, status: "PENDING" },
+        select: { eventId: true },
+      });
+      if (!invite) return null;
+      const rsvp = await joinEvent(tx, invite.eventId, targetUserId);
+      const changed = await tx.eventPlayerInvite.updateMany({
+        where: { id: inviteId, targetUserId, status: "PENDING" },
+        data: { status: "ACCEPTED", respondedAt: new Date() },
+      });
+      if (changed.count !== 1) throw new Error("EVENT_INVITE_STATE_CHANGED");
+      const accepted = await tx.eventPlayerInvite.findUniqueOrThrow({
+        where: { id: inviteId },
+        include: {
+          event: {
+            select: {
+              id: true,
+              title: true,
+              startsAt: true,
+              timezone: true,
+              venueName: true,
+              address: true,
+            },
+          },
+        },
+      });
+      return { invite: accepted, rsvp };
+    });
+  }
+
+  async declinePlayerInvite(inviteId: string, targetUserId: string) {
+    return this.db.$transaction(async (tx) => {
+      const changed = await tx.eventPlayerInvite.updateMany({
+        where: { id: inviteId, targetUserId, status: "PENDING" },
+        data: { status: "DECLINED", respondedAt: new Date() },
+      });
+      if (changed.count !== 1) return null;
+      return tx.eventPlayerInvite.findUnique({
+        where: { id: inviteId },
+        include: {
+          event: {
+            select: {
+              id: true,
+              title: true,
+              startsAt: true,
+              timezone: true,
+              venueName: true,
+              address: true,
+            },
+          },
+        },
+      });
+    });
+  }
+
+  createFormation(userId: string, eventId: string, input: EventFormationInput) {
+    return this.db.formation.create({
+      data: {
+        eventId,
+        createdByUserId: userId,
+        name: input.name,
+        format: input.format,
+        published: input.published,
+        slots: { create: input.slots.map((slot) => ({ ...slot, userId: slot.userId ?? null })) },
+      },
+      include: { slots: { orderBy: [{ team: "asc" }, { position: "asc" }] } },
+    });
+  }
+
+  async canViewMemberContent(eventId: string, userId: string): Promise<boolean> {
+    return Boolean(
+      await this.db.event.findFirst({
+        where: {
+          id: eventId,
+          OR: [
+            { createdByUserId: userId },
+            {
+              community: {
+                is: {
+                  memberships: {
+                    some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } },
+                  },
+                },
+              },
+            },
+            {
+              rsvps: { some: { userId, status: { in: ["CONFIRMED", "WAITLISTED", "ATTENDED"] } } },
+            },
+          ],
+        },
+        select: { id: true },
+      }),
+    );
+  }
+
+  listFormations(eventId: string, includeDrafts: boolean) {
+    return this.db.formation.findMany({
+      where: { eventId, ...(includeDrafts ? {} : { published: true }) },
+      include: { slots: { orderBy: [{ team: "asc" }, { position: "asc" }] } },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async checkIn(
+    eventId: string,
+    userId: string,
+    latitude?: number | null,
+    longitude?: number | null,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      await lockEvent(tx, eventId);
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        select: { status: true, startsAt: true, createdByUserId: true },
+      });
+      if (event.createdByUserId === userId)
+        throw new Error("EVENT_CREATOR_PARTICIPATION_FORBIDDEN");
+      if (event.status !== "PUBLISHED") throw new Error("EVENT_NOT_ACTIVE");
+      const checkedInAt = new Date();
+      if (checkedInAt < eventCheckInOpensAt(event.startsAt))
+        throw new Error("EVENT_CHECK_IN_NOT_OPEN");
+      const rsvp = await tx.eventRsvp.findUnique({
+        where: { eventId_userId: { eventId, userId } },
+        select: { status: true, checkedInAt: true },
+      });
+      if (!rsvp || !["CONFIRMED", "ATTENDED"].includes(rsvp.status))
+        throw new Error("EVENT_CHECK_IN_REQUIRES_CONFIRMED_RSVP");
+      if (rsvp.status === "ATTENDED") {
+        const existing = await tx.eventCheckIn.findUnique({
+          where: { eventId_userId: { eventId, userId } },
+          select: { createdAt: true },
+        });
+        return {
+          checkedIn: true,
+          checkedInAt: rsvp.checkedInAt ?? existing?.createdAt ?? null,
+        };
+      }
+      await tx.eventCheckIn.create({
+        data: {
+          eventId,
+          userId,
+          latitude: latitude ?? null,
+          longitude: longitude ?? null,
+          createdAt: checkedInAt,
+        },
+      });
+      await tx.eventRsvp.update({
+        where: { eventId_userId: { eventId, userId } },
+        data: { status: "ATTENDED", checkedInAt },
+      });
+      return { checkedIn: true, checkedInAt };
+    });
+  }
+
+  async listChat(eventId: string, userId: string) {
+    if (!(await this.canViewMemberContent(eventId, userId))) return null;
+    const room = await this.db.eventChatRoom.findUnique({ where: { eventId } });
+    if (!room) return null;
+    const now = new Date();
+    if (now < room.opensAt || now >= room.closesAt) return null;
+    return this.db.eventChatMessage.findMany({
+      where: { roomId: room.id, expiresAt: { gt: now } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: 200,
+    });
+  }
+
+  async postChat(eventId: string, userId: string, body: string) {
+    if (!(await this.canViewMemberContent(eventId, userId))) return null;
+    const room = await this.db.eventChatRoom.findUnique({ where: { eventId } });
+    if (!room) return null;
+    const now = new Date();
+    if (now < room.opensAt || now >= room.closesAt) return null;
+    return this.db.eventChatMessage.create({
+      data: { roomId: room.id, userId, body, expiresAt: room.closesAt },
+    });
+  }
+
+  private async serializePage(rows: PublicEventRow[], limit: number, includeCultural: boolean) {
+    const pageRows = rows.slice(0, limit);
+    const culturalRows =
+      includeCultural && pageRows.length
+        ? await this.db.watchCulturalEventDetails.findMany({
+            where: { eventId: { in: pageRows.map((event) => event.id) } },
+          })
+        : [];
+    const placeIds = [
+      ...new Set(pageRows.map((event) => event.placeId).filter((id): id is string => Boolean(id))),
+    ];
+    const placeImages = placeIds.length
+      ? await this.db.placeImage.findMany({
+          where: { placeId: { in: placeIds } },
+          orderBy: [{ placeId: "asc" }, { sortOrder: "asc" }, { id: "asc" }],
+          select: { placeId: true, imageUrl: true },
+        })
+      : [];
+    const coverByPlace = new Map<string, string>();
+    for (const image of placeImages) {
+      if (!coverByPlace.has(image.placeId)) coverByPlace.set(image.placeId, image.imageUrl);
+    }
+    const culturalByEvent = new Map(culturalRows.map((details) => [details.eventId, details]));
+    return {
+      items: pageRows.map((event) =>
+        serializePublicEvent(
+          event,
+          culturalByEvent.get(event.id),
+          event.placeId ? (coverByPlace.get(event.placeId) ?? null) : null,
+        ),
+      ),
+      nextCursor: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null,
+    };
   }
 }
 
-export class PrismaRsvpRepository implements RsvpRepository {
-  async prepareJoin(
-    eventId: string,
-    userId: string,
-    paymentMethod: 'CASH' | undefined,
-    handle: TransactionHandle,
-  ): Promise<RsvpJoinPreparation> {
-    const tx = transactionClient(handle);
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
-
-    const event = await tx.event.findFirst({
-      where: { id: eventId, deletedAt: null },
-      include: { playDetails: true, paymentMethods: { where: { enabled: true } } },
-    });
-    if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-    if (event.status !== 'PUBLISHED') {
-      throw new AppError(409, 'EVENT_NOT_OPEN', 'This event is not open for RSVP.');
-    }
-
-    const membership = await tx.membership.findUnique({
-      where: { communityId_userId: { communityId: event.communityId, userId } },
-    });
-    if (!membership || membership.status !== 'ACTIVE') {
-      throw new AppError(403, 'COMMUNITY_ACCESS_DENIED', 'Not an active member of this community');
-    }
-
-    const existing = await tx.eventRsvp.findUnique({
+async function joinEvent(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  userId: string,
+): Promise<{ status: "CONFIRMED" | "WAITLISTED" }> {
+  await lockEvent(tx, eventId);
+  const event = await tx.event.findUniqueOrThrow({
+    where: { id: eventId },
+    select: { status: true, capacity: true, waitlistEnabled: true, createdByUserId: true },
+  });
+  if (event.status !== "PUBLISHED") throw new Error("EVENT_NOT_ACTIVE");
+  if (event.createdByUserId === userId) throw new Error("EVENT_CREATOR_PARTICIPATION_FORBIDDEN");
+  const existing = await tx.eventRsvp.findUnique({
+    where: { eventId_userId: { eventId, userId } },
+    select: { status: true },
+  });
+  if (existing?.status === "CONFIRMED" || existing?.status === "ATTENDED") {
+    return { status: "CONFIRMED" };
+  }
+  if (existing?.status === "WAITLISTED") return { status: "WAITLISTED" };
+  const confirmed = await tx.eventRsvp.count({
+    where: { eventId, status: { in: ["CONFIRMED", "ATTENDED"] } },
+  });
+  const hasSeat = event.capacity === null || confirmed < event.capacity;
+  if (!hasSeat && !event.waitlistEnabled) throw new Error("EVENT_FULL");
+  if (hasSeat) {
+    await tx.eventRsvp.upsert({
       where: { eventId_userId: { eventId, userId } },
-      include: { paymentIntent: true },
+      create: { eventId, userId, status: "CONFIRMED" },
+      update: { status: "CONFIRMED", waitlistSequence: null, checkedInAt: null },
     });
-    if (existing && ['CONFIRMED', 'PENDING_PAYMENT', 'WAITLISTED'].includes(existing.status)) {
-      return { kind: 'COMPLETE', result: existing };
-    }
+    return { status: "CONFIRMED" };
+  }
+  const aggregate = await tx.eventRsvp.aggregate({
+    where: { eventId, status: "WAITLISTED" },
+    _max: { waitlistSequence: true },
+  });
+  const waitlistSequence = (aggregate._max.waitlistSequence ?? 0n) + 1n;
+  await tx.eventRsvp.upsert({
+    where: { eventId_userId: { eventId, userId } },
+    create: { eventId, userId, status: "WAITLISTED", waitlistSequence },
+    update: { status: "WAITLISTED", waitlistSequence, checkedInAt: null },
+  });
+  return { status: "WAITLISTED" };
+}
 
-    const isPaid =
-      event.type === 'PLAY' &&
-      event.playDetails?.paymentRequired === true &&
-      event.playDetails.entryFeeMinor > 0n;
-    const cashAccepted = event.paymentMethods.some(
-      (method) => method.method === 'CASH' && method.enabled,
-    );
-    if (isPaid && (paymentMethod !== 'CASH' || !cashAccepted)) {
-      throw new AppError(400, 'PAYMENT_METHOD_REQUIRED', 'Choose an accepted payment method.');
-    }
+async function lockEvent(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>(
+    Prisma.sql`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`,
+  );
+  if (rows.length === 0) throw new Error("EVENT_NOT_FOUND");
+}
 
-    const occupied = await tx.eventRsvp.count({
-      where: { eventId, status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } },
-    });
-    const isFull = event.capacity != null && occupied >= event.capacity;
-    if (isFull) {
-      if (!event.waitlistEnabled) {
-        throw new AppError(409, 'EVENT_FULL', 'This match is currently full.');
+async function enqueueMatchLogoCleanup(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  slot: "teamOne" | "teamTwo",
+  mediaId: string,
+  objectKey: string,
+): Promise<void> {
+  await tx.outboxEvent.create({
+    data: {
+      id: mediaId,
+      topic: WATCH_MATCH_LOGO_RECONCILE_TOPIC,
+      aggregateType: "WatchEventDetails",
+      aggregateId: eventId,
+      payload: { eventId, slot, mediaId, objectKey },
+      availableAt: new Date(),
+    },
+  });
+}
+
+function serializePublicEvent(
+  event: PublicEventRow,
+  cultural?: CulturalDetails,
+  canonicalPlaceImageUrl: string | null = null,
+) {
+  const publishedByVerifiedPlaceOwner = Boolean(
+    event.place?.ownerships.some((ownership) => ownership.userId === event.createdByUserId),
+  );
+  const place = event.place
+    ? {
+        ...Object.fromEntries(
+          Object.entries(event.place).filter(
+            ([key]) => key !== "ownerships" && key !== "archivedAt",
+          ),
+        ),
+        imageUrl: canonicalPlaceImageUrl,
       }
-      const max = await tx.eventRsvp.aggregate({
-        where: { eventId, status: 'WAITLISTED' },
-        _max: { waitlistSequence: true },
-      });
-      const sequence = (max._max.waitlistSequence ?? 0n) + 1n;
-      const rsvp = await tx.eventRsvp.upsert({
-        where: { eventId_userId: { eventId, userId } },
-        create: {
-          eventId,
-          userId,
-          status: 'WAITLISTED',
-          preferredPaymentMethod: isPaid ? 'CASH' : null,
-          waitlistSequence: sequence,
-        },
-        update: {
-          status: 'WAITLISTED',
-          preferredPaymentMethod: isPaid ? 'CASH' : null,
-          waitlistSequence: sequence,
-          seatHoldExpiresAt: null,
-          paymentIntentId: null,
-        },
-      });
-      return { kind: 'COMPLETE', result: rsvp };
-    }
-
-    if (!isPaid) {
-      const rsvp = await tx.eventRsvp.upsert({
-        where: { eventId_userId: { eventId, userId } },
-        create: { eventId, userId, status: 'CONFIRMED' },
-        update: {
-          status: 'CONFIRMED',
-          preferredPaymentMethod: null,
-          waitlistSequence: null,
-          paymentIntentId: null,
-        },
-      });
-      return { kind: 'COMPLETE', result: rsvp };
-    }
-
-    const rsvpStatus =
-      event.cashRsvpPolicy === 'REQUIRE_CASH_CONFIRMATION' ? 'PENDING_PAYMENT' : 'CONFIRMED';
-    const rsvp = await tx.eventRsvp.upsert({
-      where: { eventId_userId: { eventId, userId } },
-      create: {
-        eventId,
-        userId,
-        status: rsvpStatus,
-        preferredPaymentMethod: 'CASH',
-      },
-      update: {
-        status: rsvpStatus,
-        preferredPaymentMethod: 'CASH',
-        waitlistSequence: null,
-        paymentIntentId: null,
-      },
-    });
-
-    return {
-      kind: 'PAYMENT_REQUIRED',
-      rsvpId: rsvp.id,
-      userId,
-      communityId: event.communityId,
-      amountMinor: event.playDetails!.entryFeeMinor,
-      currency: event.playDetails!.currency,
-      rsvpStatus,
-    };
-  }
-
-  attachPayment(rsvpId: string, paymentIntentId: string, handle: TransactionHandle) {
-    return transactionClient(handle).eventRsvp.update({
-      where: { id: rsvpId },
-      data: { paymentIntentId },
-      include: { paymentIntent: true },
-    });
-  }
-
-  async cancelAndPreparePromotion(
-    eventId: string,
-    userId: string,
-    handle: TransactionHandle,
-  ): Promise<RsvpCancellationPreparation> {
-    const tx = transactionClient(handle);
-    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
-    const event = await tx.event.findFirst({
-      where: { id: eventId, deletedAt: null },
-      include: { playDetails: true, paymentMethods: { where: { enabled: true } } },
-    });
-    if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-
-    const rsvp = await tx.eventRsvp.findUnique({
-      where: { eventId_userId: { eventId, userId } },
-    });
-    if (!rsvp || rsvp.status === 'CANCELLED') {
-      throw new AppError(404, 'RSVP_NOT_FOUND', 'Active RSVP not found');
-    }
-
-    const releasedSeat = ['CONFIRMED', 'PENDING_PAYMENT'].includes(rsvp.status);
-    await tx.eventRsvp.update({ where: { id: rsvp.id }, data: { status: 'CANCELLED' } });
-
-    if (!releasedSeat) {
-      return {
-        cancelled: true,
-        cancelledPaymentIntentId: rsvp.paymentIntentId,
-        promotedRsvpId: null,
-        promotedPayment: null,
-      };
-    }
-
-    const promote = await tx.eventRsvp.findFirst({
-      where: { eventId, status: 'WAITLISTED' },
-      orderBy: [{ waitlistSequence: 'asc' }, { createdAt: 'asc' }],
-    });
-    if (!promote) {
-      return {
-        cancelled: true,
-        cancelledPaymentIntentId: rsvp.paymentIntentId,
-        promotedRsvpId: null,
-        promotedPayment: null,
-      };
-    }
-
-    const isPaid =
-      event.type === 'PLAY' &&
-      event.playDetails?.paymentRequired === true &&
-      event.playDetails.entryFeeMinor > 0n;
-    if (!isPaid) {
-      await tx.eventRsvp.update({
-        where: { id: promote.id },
-        data: { status: 'CONFIRMED', waitlistSequence: null },
-      });
-      return {
-        cancelled: true,
-        cancelledPaymentIntentId: rsvp.paymentIntentId,
-        promotedRsvpId: promote.id,
-        promotedPayment: null,
-      };
-    }
-
-    const cashAccepted = event.paymentMethods.some(
-      (method) => method.method === 'CASH' && method.enabled,
-    );
-    if (!cashAccepted || promote.preferredPaymentMethod !== 'CASH') {
-      throw new AppError(
-        409,
-        'WAITLIST_PAYMENT_METHOD_UNAVAILABLE',
-        'The next waitlisted player no longer has an accepted payment method.',
-      );
-    }
-
-    const promotedStatus =
-      event.cashRsvpPolicy === 'REQUIRE_CASH_CONFIRMATION' ? 'PENDING_PAYMENT' : 'CONFIRMED';
-    await tx.eventRsvp.update({
-      where: { id: promote.id },
-      data: { status: promotedStatus, waitlistSequence: null },
-    });
-
-    return {
-      cancelled: true,
-      cancelledPaymentIntentId: rsvp.paymentIntentId,
-      promotedRsvpId: promote.id,
-      promotedPayment: {
-        rsvpId: promote.id,
-        userId: promote.userId,
-        communityId: event.communityId,
-        amountMinor: event.playDetails!.entryFeeMinor,
-        currency: event.playDetails!.currency,
-        rsvpStatus: promotedStatus,
-      },
-    };
-  }
-
-  async markPaymentSettled(rsvpId: string, handle: TransactionHandle): Promise<void> {
-    const tx = transactionClient(handle);
-    await tx.eventRsvp.updateMany({
-      where: { id: rsvpId, status: 'PENDING_PAYMENT' },
-      data: { status: 'CONFIRMED' },
-    });
-  }
-
-  async markPaymentRefunded(rsvpId: string, handle: TransactionHandle): Promise<void> {
-    const tx = transactionClient(handle);
-    await tx.eventRsvp.updateMany({
-      where: { id: rsvpId, status: { in: ['CONFIRMED', 'PENDING_PAYMENT'] } },
-      data: { status: 'REFUNDED' },
-    });
-  }
-
-  async markPaymentCancelled(rsvpId: string, handle: TransactionHandle): Promise<void> {
-    const tx = transactionClient(handle);
-    await tx.eventRsvp.updateMany({
-      where: { id: rsvpId, status: 'PENDING_PAYMENT' },
-      data: { status: 'CANCELLED' },
-    });
-  }
+    : null;
+  const watchDetails = cultural
+    ? {
+        kind: "CULTURAL" as const,
+        culturalCategory: cultural.culturalCategory,
+        imageUrl: cultural.imageUrl,
+      }
+    : event.watchDetails
+      ? {
+          eventId: event.watchDetails.eventId,
+          kind: "MATCH" as const,
+          teamOneName: event.watchDetails.teamOneName,
+          teamOneLogoUrl: event.watchDetails.teamOneLogoUrl,
+          teamTwoName: event.watchDetails.teamTwoName,
+          teamTwoLogoUrl: event.watchDetails.teamTwoLogoUrl,
+        }
+      : null;
+  const output = {
+    ...event,
+    place,
+    watchDetails,
+    publisherAuthority:
+      event.place === null
+        ? null
+        : publishedByVerifiedPlaceOwner
+          ? "VERIFIED_PLACE_OWNER"
+          : "COMMUNITY_PUBLISHER",
+  };
+  delete (output as { createdByUserId?: string }).createdByUserId;
+  return JSON.parse(
+    JSON.stringify(output, (_key, value) => (typeof value === "bigint" ? value.toString() : value)),
+  );
 }

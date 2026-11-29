@@ -1,0 +1,1517 @@
+# HOOMA — CANONICAL MODEL
+
+Status: **ACTIVE DATA + AUTHORITY CONTRACT**
+
+Scope: domains already implemented or currently being normalized.
+
+Do not add speculative future-domain models here before their owning implementation exists.
+
+---
+
+## 0. Purpose
+
+This document is the canonical contract for the current HOOMA implementation.
+
+During normalization, the following must agree with this file:
+
+```text
+Prisma schema
+migration SQL
+repository ports
+Prisma repositories
+application services
+authorization policies
+contracts
+integration tests
+Web/Telegram projections
+```
+
+If implementation disagrees with this document, implementation is wrong until this document is explicitly changed by a newer product decision.
+
+---
+
+# 1. Identity and authentication
+
+## User
+
+One canonical application identity.
+
+```text
+User
+  id
+  createdAt
+  updatedAt
+```
+
+Authentication identities attach to User; they do not replace User.
+
+## UserPresentation
+
+Canonical user-facing presentation identity.
+
+```text
+UserPresentation
+  userId
+  username            public/display username
+  displayName
+  photoUrl?
+  avatarMediaId?       managed avatar identity, absent for external URLs
+  avatarObjectKey?     scoped PROFILE_AVATAR master object key
+  avatarContentType?   image/webp for managed avatars
+  avatarSizeBytes?     managed object descriptor
+  bio?
+  createdAt
+  updatedAt
+```
+
+Login username and presentation username are conceptually separate.
+
+Identity owns avatar authorization, the public photo reference, and its lifecycle. Existing external `photoUrl` values remain valid. A managed avatar uses one `PHOTO_STANDARD` WebP master and a public content route; Identity prepares Outbox reconciliation before storage PUT and queues exact-key cleanup on replacement or removal. Worker deletes only unreferenced objects in the configured storage scope.
+
+## WebCredential
+
+```text
+WebCredential
+  userId
+  loginUsername       unique
+  passwordHash        Argon2id
+  email?              unique when present
+  failedLoginCount
+  lockedUntil?
+  lastLoginAt?
+  createdAt
+  updatedAt
+```
+
+## PasswordRecoveryChallenge
+
+```text
+PasswordRecoveryChallenge
+  id
+  userId
+  codeHash
+  expiresAt
+  consumedAt?
+  failedAttempts
+  createdAt
+```
+
+Rules:
+
+- Identity/Auth is the sole owner;
+- the challenge belongs to one canonical User that already has the target WebCredential;
+- Telegram-backed recovery is available only when that same User also owns the linked TelegramIdentity;
+- a public request creates a short-lived PASSWORD_RECOVERY UserNotification; the linked Telegram Mini App must authenticate before it can generate and reveal the code;
+- only the recovery-code hash is durable; the plaintext recovery code is returned to that authenticated Telegram session and is never stored in UserNotification;
+- challenges are short-lived and single-use, with bounded failed attempts;
+- successful reset replaces the WebCredential password hash, clears login lock state, revokes active WebSessions, and consumes outstanding challenges;
+- unverified email is not recovery authority.
+
+## WebSession
+
+```text
+WebSession
+  id
+  userId
+  tokenHash           unique; raw token never persisted
+  expiresAt
+  revokedAt?
+  createdAt
+  lastSeenAt
+```
+
+Rules:
+
+- `lastSeenAt` is Identity-owned durable web-session activity metadata, not generic online/offline presence;
+- Identity updates `lastSeenAt` only while resolving a valid authenticated WebSession;
+- writes are throttled to at most once per 60 seconds per session;
+- activity reads consider only active WebSessions where `revokedAt == null` and `expiresAt > now`;
+- the canonical user-level projection is the most recent `lastSeenAt` across that User's active WebSessions, or `null` when no active WebSession exists;
+- cross-domain consumers must use the Identity-owned batched `UserLastSeenReader` application port rather than query `WebSession` persistence directly;
+- Telegram authentication, Redis, Athletes persistence, and other product-domain tables are not fallback activity sources.
+
+## TelegramIdentity
+
+```text
+TelegramIdentity
+  userId
+  telegramUserId      unique
+  telegramUsername?
+  firstName?
+  lastName?
+  photoUrl?
+  languageCode?
+  isPremium
+  lastAuthenticatedAt
+  createdAt
+  updatedAt
+```
+
+## Auth conflict
+
+Valid Web session -> User A plus valid Telegram initData -> User B returns:
+
+```text
+AUTH_CONFLICT
+```
+
+No heuristic merge.
+
+---
+
+# 2. Global platform authority
+
+## PlatformRoleAssignment
+
+Current global role:
+
+```text
+PLATFORM_ADMIN
+```
+
+No scoped domain role may be named `ADMIN`.
+
+## AuditLog
+
+Durable sensitive-operation history.
+
+At minimum:
+
+```text
+id
+actorUserId?
+action
+entityType
+entityId?
+requestId?
+metadata?
+createdAt
+```
+
+Never store secrets, password material, session tokens, Telegram bot token, or Whistle body content in audit metadata.
+
+## OutboxEvent
+
+Foundation async-delivery record.
+
+Business mutation and outbox creation must eventually share a transaction where an async side effect is required.
+
+---
+
+# 3. HOOMA Community
+
+## Community
+
+```text
+Community
+  id
+  slug
+  name
+  description?
+  city?
+  houma?
+  logoUrl?
+  bannerUrl?
+  status             ACTIVE | ARCHIVED
+  visibility         PUBLIC | PRIVATE
+  joinPolicy         OPEN | APPROVAL_REQUIRED
+  createdByUserId
+  createdAt
+  updatedAt
+```
+
+Privacy and join policy are Community-owned. A pending join request is not membership. Private Communities require approval; public Communities may use the configured join policy. Public discovery may expose only privacy-safe Community data and must not leak member-private child activity.
+
+## CommunityMembership
+
+```text
+CommunityMembership
+  id
+  communityId
+  userId
+  role               FOUNDER | COACH | MEMBER
+  joinedAt
+  leftAt?
+```
+
+Rules:
+
+- no scoped `ADMIN`;
+- active membership means `leftAt == null`;
+- one membership identity per Community/User;
+- leaving/rejoining may reactivate the canonical membership record unless a future audit/history requirement explicitly changes that design;
+- Founder owns ultimate Community authority;
+- Coach is a Community-scoped manager, not App Admin.
+
+## CommunityJoinRequest
+
+```text
+CommunityJoinRequest
+  id
+  communityId
+  userId
+  status             PENDING | APPROVED | DECLINED | CANCELLED
+  requestedAt
+  resolvedAt?
+  resolvedByUserId?
+  updatedAt
+```
+
+Rules:
+
+- one canonical request identity per Community/User;
+- a pending request never grants membership or member-private access;
+- approval creates or reactivates canonical `CommunityMembership` under Communities-owned authorization;
+- decline/cancel leave membership unchanged;
+- Community membership remains the only active member/role truth.
+
+---
+
+# 3A. Athletes
+
+Athletes is a separate HOOMA-connected sports-community domain that reuses canonical `User` identity and owns its own lifecycle.
+
+## AthletesCommunity
+
+```text
+AthletesCommunity
+  id
+  slug                         unique
+  name
+  sport                        CYCLING | RUNNING | SWIMMING | FOOTBALL | BASKETBALL | TENNIS | PADEL | GYM_FITNESS | OTHER
+  description?
+  city?
+  houma?
+  logoUrl?
+  bannerUrl?
+  logoMediaId?
+  logoObjectKey?
+  logoContentType?
+  logoSizeBytes?
+  bannerMediaId?
+  bannerObjectKey?
+  bannerContentType?
+  bannerSizeBytes?
+  visibility                   PUBLIC | PRIVATE
+  joinPolicy                   OPEN | APPROVAL_REQUIRED
+  status                       ACTIVE | ARCHIVED
+  createdByUserId              canonical User
+  createdAt
+  updatedAt
+```
+
+The logo may retain an external URL alongside one complete managed WebP descriptor (unique media ID and object key, positive byte size). The banner retains exclusive external URL or managed descriptor selection. Either slot may be empty. PostgreSQL enforces descriptor completeness independently per slot. These nullable descriptors belong to AthletesCommunity, not PageBanner, HOOMA Community, Photo Board or Calendar. Existing URLs are retained without backfill.
+
+## AthletesMembership
+
+```text
+AthletesMembership
+  id
+  athletesCommunityId
+  userId                       canonical User
+  role                         FOUNDER | MODERATOR | MEMBER
+  joinedAt
+  leftAt?
+```
+
+## AthletesJoinRequest
+
+```text
+AthletesJoinRequest
+  id
+  athletesCommunityId
+  userId                       canonical User
+  status                       PENDING | APPROVED | DECLINED | CANCELLED
+  requestedAt
+  resolvedAt?
+  resolvedByUserId?
+```
+
+## AthletesPhoto
+
+```text
+AthletesPhoto
+  id
+  athletesCommunityId
+  objectKey                    unique internal object-storage key
+  contentType
+  sizeBytes
+  uploadedByUserId             canonical User
+  createdAt
+  updatedAt
+```
+
+## AthletesCalendarEntry
+
+```text
+AthletesCalendarEntry
+  id
+  athletesCommunityId          canonical AthletesCommunity
+  title
+  description?
+  location?
+  startsAt                     UTC instant
+  endsAt                       UTC instant; strictly after startsAt
+  timezone                     valid IANA timezone captured at write time
+  cancelledAt?
+  createdByUserId              canonical User; internal provenance
+  createdAt
+  updatedAt
+```
+
+## AthletesCalendarRsvp
+
+```text
+AthletesCalendarRsvp
+  id
+  calendarEntryId              canonical AthletesCalendarEntry
+  userId                       canonical User
+  status                       GOING | MAYBE | NOT_GOING
+  createdAt
+  updatedAt
+
+Unique: (calendarEntryId, userId)
+```
+
+Rules:
+
+- Athletes records never live in `Community`, `CommunityMembership`, Team, or generic membership tables;
+- creation atomically creates the AthletesCommunity and active FOUNDER membership;
+- active membership means `leftAt == null`;
+- active FOUNDER can manage settings, join requests, direct-adds, member removals, and moderator role changes in this foundation;
+- MODERATOR authority is intentionally minimum-safe in this foundation: it may review join requests, direct-add users, and remove MEMBER records, but it may not manage settings, archive, manage founders, or manage moderators;
+- MEMBER has no management authority;
+- public discovery/detail is privacy-safe and independent from authenticated membership actions;
+- AthletesPhoto belongs to one AthletesCommunity; PostgreSQL stores Photo Board metadata and shared object storage stores image bytes;
+- only an active same-community FOUNDER may upload or delete Photo Board images;
+- active same-community FOUNDER, MODERATOR, and MEMBER memberships may list/read Photo Board content; MODERATOR and MEMBER may not upload or delete; outsiders, cross-community memberships, and archived Athletes communities are denied active Photo Board access;
+- accepted JPEG/PNG/WebP uploads up to 5 MiB are normalized server-side through the shared `PHOTO_STANDARD` profile to the WebP `master` variant with a maximum 2048px edge and no enlargement before object persistence, and AthletesPhoto metadata records that stored optimized descriptor;
+- Founder deletion removes the canonical AthletesPhoto metadata under the Athletes lifecycle lock and creates the existing Athletes object-reconciliation OutboxEvent so Worker cleanup owns eventual object removal;
+- Photo Board API metadata does not expose internal `objectKey` or `uploadedByUserId`;
+- Photo Board is separate from Whistle; Photo Board bytes are never stored in Redis and Whistle body/storage behavior is unchanged;
+- the current Photo Board has no captions, likes/reactions, comments/replies, albums, manual ordering, moderator/member curation, or public board;
+- Founder Photo Board deletion is scoped curation authority only and does not create a generic Media ownership model or social-feed lifecycle;
+- `AthletesCalendarEntry` and `AthletesCalendarRsvp` are private Athletes-owned schedule/attendance data and do not reuse Event, Play, Watch, Pitch, or Gamers lifecycle state;
+- active same-community FOUNDER, MODERATOR, and MEMBER memberships may list Calendar entries; only the active same-community FOUNDER may create, edit, or cancel them;
+- Calendar reads use ordinary active-member authorization and bounded interval-overlap queries without acquiring the Athletes lifecycle row lock;
+- Founder Calendar create/edit/cancel mutations reuse the existing Athletes community exclusive `FOR UPDATE` lifecycle lock and recheck active Founder authority inside the same transaction;
+- only an active same-community Athletes member may create or change an RSVP; RSVP writes take a shared `FOR SHARE` lifecycle guard, recheck active membership and same-community/non-cancelled Calendar scope in that transaction, then upsert the one canonical row;
+- independent RSVP shared guards may coexist, while archive, member removal, Calendar cancellation, and other exclusive lifecycle writers conflict with them;
+- RSVP rows are retained when membership ends, but current `GOING | MAYBE | NOT_GOING` aggregate counts include only Users with an active same-community AthletesMembership (`leftAt == null`);
+- cancelled entries reject new RSVP changes and use the same current-active-member count semantics; retained rows are not a cancellation-time snapshot;
+- Calendar RSVP never reads from, writes to, or reuses generic `EventRsvp`/waitlist state;
+- Calendar query windows are positive and capped at 45 days; list reads are additionally row-bounded with stable cursor pagination, and RSVP aggregates are computed only for entries in the returned page; `endsAt` must be later than `startsAt`;
+- cancellation is one-way and idempotent: cancelled entries remain visible and cannot be edited back to active state;
+- `createdByUserId` remains internal persistence provenance and is not exposed by the Calendar API projection;
+- each Calendar entry stores a valid IANA timezone; frontend creation defaults to the phone/browser-resolved IANA timezone with UTC fallback when no valid device timezone is available;
+- equipment, Events, marketplace, Ride/Requests/FundMe integration, ULTRAS and generic community abstractions are not part of this foundation.
+
+## Active Athletes projection
+
+Active Athletes is a private presentation of the existing active `AthletesMembership` list; WebSession activity never defines or filters Athletes membership.
+
+For each member, the projection may combine:
+
+- Athletes-owned `role` and membership identity;
+- canonical Identity/UserPresentation `displayName`, `username`, and `photoUrl`;
+- Identity-owned nullable user-level `lastSeenAt`, obtained only through the batched `UserLastSeenReader`.
+
+If a User has no active, unrevoked, unexpired WebSession, `lastSeenAt` is `null` and the member remains in the list. The current UI renders that state as `No recent web activity` rather than inventing `ONLINE`, `OFFLINE`, green/red dots, Telegram-derived presence, or Redis presence. Member navigation continues to the canonical `/profile/:username` identity page; no Athletes-specific duplicate user profile/card model exists.
+
+---
+
+# 4. Team
+
+## Team
+
+```text
+Team
+  id
+  communityId        required
+  slug
+  name
+  motto?
+  city?
+  houma?
+  badgeUrl?
+  badgeMediaId? / badgeObjectKey? / badgeContentType? / badgeSizeBytes?
+  bannerUrl?
+  bannerMediaId? / bannerObjectKey? / bannerContentType? / bannerSizeBytes?
+  status             ACTIVE | INACTIVE
+  isPublic
+  acceptingChallenges
+  createdByUserId
+  createdAt
+  updatedAt
+```
+
+Rules:
+
+- Team is a separate entity from Community;
+- badge and banner each use exactly one source: an existing external HTTP(S) URL, one Team-owned managed image descriptor, or no image;
+- every current V1 Team belongs to one Community;
+- a Community may have a maximum of one ACTIVE Team in V1;
+- persistence must not make historical/inactive Team rows impossible;
+- public discovery requires `status == ACTIVE && isPublic == true`;
+- Team names are presentation, never identity;
+- `houma` remains the neighborhood/local-area field.
+
+---
+
+# 5. Team roster
+
+## TeamPlayer
+
+```text
+TeamPlayer
+  id
+  teamId
+  userId            required canonical HOOMA User link
+  shirtNumber?
+  positions[]
+  joinedAt
+  leftAt?
+```
+
+Rules:
+
+- Team may exist without players;
+- TeamPlayer always belongs to an existing canonical HOOMA User; no placeholder/offline roster identity exists;
+- public visitors may browse Team pages without an account, but authentication/account creation is required before a protected join or membership action can create a TeamPlayer;
+- `userId` is never globally unique;
+- the same User may not be linked twice to the same Team roster;
+- Team-specific roster data belongs on TeamPlayer; display name, username, photo, bio and other canonical presentation remain owned by User/UserPresentation and are not duplicated here;
+- removal/deactivation should preserve history through `leftAt` unless an explicit delete operation is required;
+- active roster membership means `leftAt == null`;
+- public roster returns only data intentionally exposed by the Team public projection.
+
+Canonical football positions should be represented by one Team player-position enum/contract, not arbitrary duplicate strings in different layers.
+
+---
+
+# 6. Team authority
+
+## TeamResponsibilityAssignment
+
+```text
+TeamResponsibilityAssignment
+  id
+  teamId
+  userId
+  role               COACH | ASSISTANT
+  assignedAt
+  revokedAt?
+```
+
+Rules:
+
+- only one active identical Team/User/role assignment;
+- revoked history may remain;
+- direct COACH has full Team authority;
+- ASSISTANT role by itself grants no business capability.
+
+## TeamCapabilityGrant
+
+```text
+TeamCapabilityGrant
+  id
+  teamId
+  userId
+  capability
+  grantedByUserId
+  grantedAt
+  revokedAt?
+```
+
+Canonical capabilities:
+
+```text
+EDIT_TEAM
+MANAGE_ROSTER
+MANAGE_LINEUP
+CREATE_CHALLENGE
+RESPOND_TO_CHALLENGE
+MANAGE_TEAM_EVENTS
+```
+
+Rules:
+
+- only one active identical Team/User/capability grant;
+- grant/revoke requires Coach-equivalent authority, never Assistant self-escalation;
+- revoked history may remain.
+
+## Effective Team authority
+
+For an operation requiring capability `X`:
+
+```text
+Direct Team COACH
+  => allowed
+
+Active Community FOUNDER/COACH for Team.communityId
+  => allowed through the explicit mature fallback policy
+
+Direct Team ASSISTANT + active capability X
+  => allowed
+
+otherwise
+  => denied
+```
+
+This resolution must live in one Team authorization policy/service path.
+
+Do not use generic "managed Team" membership as proof of every capability.
+
+---
+
+# 7. Team lineup
+
+## TeamLineup
+
+```text
+TeamLineup
+  id
+  teamId
+  createdByUserId
+  name
+  formation
+  matchFormat
+  isCurrent
+  isPublished
+  createdAt
+  updatedAt
+```
+
+## TeamLineupSlot
+
+```text
+TeamLineupSlot
+  id
+  lineupId
+  teamPlayerId?
+  role
+  x                  0..100
+  y                  0..100
+  isStarter
+  sortOrder
+```
+
+Rules:
+
+- slots link to TeamPlayer, not directly to User;
+- TeamPlayer must belong to the same Team as the lineup when assigned;
+- formation is a football formation label/preset, not a replacement for actual slot coordinates;
+- matchFormat supports smaller-sided football; no hardcoded eleven-player assumption;
+- setting a lineup current clears prior current state transactionally;
+- public API returns only `isPublished == true` lineups;
+- authorized management API may return drafts/unpublished lineups;
+- unpublished lineup data must not leak through public Team/Game DTOs.
+
+---
+
+# 8. Team challenge
+
+## TeamChallenge
+
+```text
+TeamChallenge
+  id
+  challengerTeamId
+  challengedTeamId
+  createdByUserId
+  status             PENDING | ACCEPTED | DECLINED | CANCELLED | EXPIRED
+  proposedAt?
+  proposedEndsAt?
+  proposedVenue?
+  proposedFormat?
+  message?
+  acceptedByUserId?
+  declinedByUserId?
+  cancelledByUserId?
+  acceptedAt?
+  declinedAt?
+  cancelledAt?
+  expiresAt?
+  createdAt
+  updatedAt
+```
+
+Rules:
+
+- `challengerTeamId != challengedTeamId` enforced in service and database;
+- only one PENDING challenge may exist for an unordered Team pair;
+- challenge creation requires `CREATE_CHALLENGE` on challenger Team;
+- challenged Team must be active/eligible/accepting challenges;
+- accept/decline requires `RESPOND_TO_CHALLENGE` authority on challenged Team;
+- cancel requires challenge authority on challenger Team;
+- if `proposedEndsAt` is supplied, `proposedAt` is required and `proposedEndsAt` must be later than `proposedAt`;
+- challenge timing is explicit input; Team format is never used to guess match duration;
+- state transitions are atomic;
+- terminal challenge states are not rewritten back to PENDING.
+
+## Challenge visibility
+
+Public product surfaces may show only the deliberately public match/challenge presentation required by Teams/Games.
+
+Private management detail and leader conversation are member-authorized data.
+
+---
+
+# 9. Team challenge coordination
+
+## TeamChallengeMessage
+
+```text
+TeamChallengeMessage
+  id
+  challengeId
+  senderUserId
+  senderTeamId
+  body
+  createdAt
+```
+
+Rules:
+
+- available only when Challenge is ACCEPTED;
+- sender Team must be one of the two participating Teams;
+- sender must be Team Coach-equivalent or Assistant with `RESPOND_TO_CHALLENGE` for sender Team;
+- ordinary Player/Member/public caller cannot read or write;
+- message belongs to this match-coordination context only;
+- no general public Team chat is implied.
+
+---
+
+# 10. TeamGame
+
+## TeamGame
+
+```text
+TeamGame
+  id
+  challengeId        unique
+  homeTeamId
+  awayTeamId
+  scheduledAt?
+  endsAt?
+  venueName?
+  matchFormat?
+  status             SCHEDULING | CONFIRMED | COMPLETED | CANCELLED
+  createdAt
+  updatedAt
+```
+
+Rules:
+
+- accepting a Challenge creates/gets exactly one TeamGame;
+- creation is idempotent;
+- accepted challenge timing is copied into the canonical TeamGame as `scheduledAt` and `endsAt`;
+- missing or incomplete timing remains `SCHEDULING`; never invent date/time/duration/venue;
+- the current challenge-acceptance path transitions a Game to `CONFIRMED` only when both explicit `scheduledAt` and `endsAt` exist;
+- `endsAt` is canonical timing truth for live read models such as HOOMA NOW; consumers must not infer duration from football format;
+- public Game DTO excludes private leader messages;
+- public upcoming Game sorting uses scheduled date/time where present; unscheduled accepted Games are grouped as scheduling rather than assigned fake times.
+
+A future game-specific lineup association may be added deliberately; it is not created speculatively in the normalization schema.
+
+---
+
+# 11. Event / Play
+
+## Event
+
+The current creation path supports:
+
+```text
+PLAY | WATCH
+```
+
+WATCH uses one approved canonical Place. Match details remain in `WatchEventDetails`; its optional
+team logos retain independent side-specific media descriptors and cleanup references. Cultural
+details remain in `WatchCulturalEventDetails`. The Cultural details row owns its optional poster,
+including nullable managed-media identity and descriptor fields. Place gallery media and the
+`WATCH_TOP` PageBanner remain separate owners.
+
+Canonical Event lifecycle:
+
+```text
+PUBLISHED | CANCELLED | COMPLETED
+```
+
+Managed Cultural posters use one `PHOTO_STANDARD` WebP master under the configured-scope
+`WATCH_MEDIA` namespace with Event authorization, pre-PUT reconciliation intent, transactional
+adoption and reference-safe Worker cleanup. Existing external poster URLs remain compatible.
+Match team-logo media remains a separate future packet rather than a generic Event-media owner.
+
+Core Event properties:
+
+```text
+id
+communityId
+createdByUserId
+type               PLAY | WATCH
+status
+title
+description?
+startsAt
+endsAt?
+timezone
+venueName?
+address?
+capacity?
+waitlistEnabled
+entryFeeMinor
+currency
+createdAt
+updatedAt
+```
+
+Current paid Event execution is not enabled until Payments exists. A request requiring unsupported payment behavior must fail explicitly rather than creating fake paid state.
+
+## PlayPlayerListing
+
+Player-looking discovery is a Play-owned durable concept separate from Event, Team, Community, and Gamers membership.
+
+```text
+PlayPlayerListing
+  id
+  userId             unique canonical HOOMA User owner
+  lookingFor         GAME | TEAM
+  createdAt
+  updatedAt
+```
+
+Rules:
+
+- one canonical listing per User;
+- an authenticated canonical User may create/update/remove the listing even with no Team, Community, ULTRAS, or Gamer membership;
+- public discovery is privacy-safe and projects only deliberately public listing state plus canonical UserPresentation fields;
+- `userId` is ownership data and is not exposed by the public listing projection;
+- display name, username, photo and bio remain owned by User/UserPresentation and are never duplicated into PlayPlayerListing;
+- updating reuses the same canonical listing rather than creating parallel posts;
+- PlayPlayerListing does not create Event, Team, Community, GamerProfile, or shadow membership records.
+
+## TeamPlayerOffer recruitment handoff
+
+`TeamPlayerOffer` remains a Teams-owned durable lifecycle even when the action begins on the Play Players feed.
+
+```text
+TeamPlayerOffer
+  id
+  teamId
+  targetUserId
+  offeredByUserId
+  message?
+  status             PENDING | ACCEPTED | DECLINED
+  createdAt
+  respondedAt?
+  updatedAt
+```
+
+Rules:
+
+- Play resolves a current `TEAM` PlayPlayerListing to its canonical target User and passes that target through a narrow application boundary; Teams infrastructure must not query Play-owned persistence directly;
+- Teams authorizes the actor with its canonical `MANAGE_ROSTER` policy and owns offer persistence;
+- one canonical offer identity exists per Team/target User and resend reuses that identity according to Team lifecycle policy;
+- acceptance creates or reactivates the canonical TeamPlayer through Teams; decline does not create roster membership;
+- Play persists no duplicate offer state and public Play discovery never exposes target User IDs for this workflow.
+
+## EventPlayerInvite
+
+Game invitations are Events-owned durable state reached through Play discovery orchestration.
+
+```text
+EventPlayerInvite
+  id
+  eventId
+  targetUserId
+  invitedByUserId
+  status             PENDING | ACCEPTED | DECLINED | CANCELLED
+  createdAt
+  respondedAt?
+  updatedAt
+```
+
+Rules:
+
+- one canonical invitation identity exists per Event/target User;
+- Play resolves only a current `GAME` PlayPlayerListing and passes the canonical target User to Events through a narrow application boundary;
+- only a manager authorized by the existing Event management policy may invite, and only to a `PUBLISHED` `PLAY` Event;
+- sending an invitation never creates an RSVP;
+- only the target User may accept or decline;
+- acceptance and RSVP allocation occur in one transaction using the same row-locked capacity/waitlist policy as ordinary Event Join;
+- Event cancellation or completion closes pending invitations as `CANCELLED`;
+- Play persists no duplicate invitation state and maps owning-domain pending records back to current listing IDs only for authenticated action readback.
+
+---
+
+# 12. PlayEventDetails
+
+```text
+PlayEventDetails
+  eventId
+  pitchType
+  skillLevel
+  format
+  visibility: OPEN | PRIVATE
+```
+
+Play-specific fields belong here or in the canonical Play/Event contract rather than contaminating unrelated future Watch details. `visibility` is match-owned Play policy: `OPEN` is visible through authenticated Play Open Matches, while `PRIVATE` is hidden from unrelated accounts and direct IDs. Community privacy remains Community-owned and does not decide Play match discovery or grant private Community access to match viewers.
+
+---
+
+# 13. Event RSVP / waitlist
+
+## EventRsvp
+
+```text
+EventRsvp
+  id
+  eventId
+  userId
+  status
+  waitlistSequence?
+  checkedInAt?
+  createdAt
+  updatedAt
+```
+
+Current statuses must support at least confirmed/waitlisted/cancelled/attended/no-show semantics required by implemented behavior.
+
+Rules:
+
+- one canonical RSVP per Event/User;
+- capacity decision occurs transactionally with a database row lock or equivalent safe mechanism;
+- simultaneous RSVP requests cannot overbook capacity;
+- leaving/cancelling promotes next eligible waitlisted participant transactionally;
+- frontend going counts are projections, never concurrency authority.
+
+---
+
+# 14. Event Formation
+
+## Formation
+
+```text
+Formation
+  id
+  eventId
+  createdByUserId
+  name
+  format
+  published
+  createdAt
+  updatedAt
+```
+
+## FormationSlot
+
+```text
+FormationSlot
+  id
+  formationId
+  userId?
+  team              A | B
+  position
+  label
+  x                 0..100
+  y                 0..100
+```
+
+Rules:
+
+- Event formation is separate from Team lineup;
+- coordinates are normalized;
+- participant eligibility and organizer authority are server-side.
+
+---
+
+# 15. Event check-in
+
+## EventCheckIn
+
+```text
+EventCheckIn
+  id
+  eventId
+  userId
+  latitude?
+  longitude?
+  createdAt
+```
+
+Rules:
+
+- one check-in per Event/User;
+- check-in authorization and timing follow Event service policy;
+- no public leakage of precise private location beyond intended product behavior.
+
+---
+
+# 16. Temporary Event chat
+
+## EventChatRoom
+
+```text
+EventChatRoom
+  id
+  eventId            unique
+  opensAt
+  closesAt
+  createdAt
+```
+
+## EventChatMessage
+
+```text
+EventChatMessage
+  id
+  roomId
+  userId
+  body
+  createdAt
+  expiresAt
+```
+
+Rules:
+
+- Event participation/authorization gates access;
+- room has an explicit temporary window;
+- expired messages are excluded from reads;
+- Worker owns durable cleanup of expired rows once cleanup execution is enabled;
+- Events cannot be marked fully complete until cleanup ownership is implemented and tested;
+- this chat is separate from Whistle and from Team challenge coordination;
+- the later Play communication direction is Event Whistle Board through the shared Whistle engine; Event Chat removal is a separate cleanup/migration slice.
+
+---
+
+# 17. Whistle
+
+Whistle is one shared transient signal engine. PostgreSQL owns metadata only:
+
+```text
+WhistleMetadata
+  id
+  authorUserId
+  contextType        COMMUNITY | EVENT | TEAM | RIDE | ULTRAS | GAMER_SQUAD | GAMER_DIRECT | USER_DIRECT
+  contextId
+  createdAt
+  expiresAt
+```
+
+There is deliberately **no body column**.
+
+Current rules:
+
+- body lives only in Redis transient storage;
+- maximum body length is 33 Unicode grapheme clusters, enforced server-side;
+- each User may create at most 11 Whistles per UTC calendar day **globally across every enabled context**;
+- quota enforcement is concurrency-safe at the durable metadata boundary;
+- the Whistle session is the UTC calendar day from `00:00 UTC` to the next `00:00 UTC`;
+- every Whistle expires at the next UTC midnight, not 24 hours after its individual creation time;
+- unused daily quota never carries over; every new UTC day begins with all 11 sends available;
+- authorized context members receive Whistle bodies directly in the feed; there is no Reveal operation or per-viewer reveal/seen state;
+- Redis body TTL is the remaining lifetime until the next UTC midnight;
+- expired PostgreSQL metadata is deleted by the Worker Whistle cleanup path and is not permanent Whistle history;
+- product visibility and quota reset take effect at UTC midnight even when physical PostgreSQL cleanup occurs later;
+- `COMMUNITY` requires active Community membership;
+- `EVENT` uses the existing Event member-content authorization boundary;
+- `GAMER_DIRECT` uses its dedicated Gamer-specific server-derived direct-pair authorization and is never accepted through the generic raw-context route;
+- `USER_DIRECT` is available only between two distinct authenticated canonical HOOMA Users through dedicated username-targeted routes;
+- for `USER_DIRECT`, Identity owns username normalization and canonical User resolution, while Whistle receives only the resolved User identity through a narrow reader port;
+- the `USER_DIRECT` context identity is the deterministic unordered pair of the two canonical User IDs, so reciprocal callers resolve to the same pair and username changes do not redefine that pair;
+- clients never supply `senderUserId`, `targetUserId`, raw `contextId`, `pairKey`, or `contextType` for `USER_DIRECT` construction;
+- `USER_DIRECT` is not accepted through `/api/v1/whistles/contexts/:contextType/:contextId`;
+- no pair table, DirectMessage, Conversation, inbox, or second Whistle-body store exists for User Direct;
+- `RIDE` is enabled through Ride-owned server-side read/post authorization injected into the shared Whistle service; `TEAM`, `ULTRAS`, and `GAMER_SQUAD` remain disabled until their context-specific authorization slices are deliberately implemented;
+- Whistle body content must never be copied into PostgreSQL, AuditLog metadata, OutboxEvent payloads, durable notifications, analytics, URLs, query strings, or server logs;
+- Redis is disposable transient infrastructure; PostgreSQL metadata remains the durable source for quota/context indexes and expiry projections.
+
+Redis keys are infrastructure details, not canonical product identity. Losing Redis may make remaining transient bodies unavailable; it must never cause a fallback to durable body storage.
+
+---
+
+# 18. Public/member boundary
+
+Public reads:
+
+```text
+/api/public/v1/*
+```
+
+Authenticated/private actions:
+
+```text
+/api/v1/*
+```
+
+API request throttling is an infrastructure boundary over both public and member API route groups. Counters live in Redis so limits are shared across API instances. The API must not add PostgreSQL rate-limit tables or process-local `Map` counters as the limiting authority.
+
+Global Platform Admin:
+
+```text
+/api/v1/admin/*
+```
+
+Rules:
+
+- public Team DTO never includes unpublished lineup;
+- public Game DTO never includes leader coordination messages;
+- member management DTO may expose only data the authenticated principal is authorized to manage;
+- Whistle Community, Event, Gamer Direct, and User Direct reads/sends are authenticated and server-authorized operations;
+- UI hiding is not authorization.
+
+---
+
+# 19. Gamers current vertical-slice boundary
+
+Gamers is an implemented independent domain. Current source includes the persisted game catalog, game-specific GamerProfile identity, privacy-safe discovery/HUD presentation, human challenge lifecycle, canonical Match Cards, global Arena projection, direct Gamer Whistle authorization, and the bounded EA SPORTS FC Mobile match-session bridge without coupling Gamers to football Team/Play challenge models.
+
+Current canonical ownership is:
+
+```text
+Gamers domain
+  -> GamerGameRepository port
+  -> GamerProfileRepository port
+  -> GamerChallengeRepository port
+  -> GamerService
+  -> Gamer public/member routers
+  -> PrismaGamerGameRepository
+  -> PrismaGamerProfileRepository
+  -> PrismaGamerChallengeRepository
+  -> PostgreSQL
+  -> shared Web/Telegram Gamers frontend projection
+```
+
+## GamerGame
+
+```text
+GamerGame
+  id
+  slug              unique
+  name
+  normalizedName    unique
+  status            ACTIVE | INACTIVE
+  createdByUserId?
+  createdAt
+  updatedAt
+```
+
+G1 rules remain canonical:
+
+- PostgreSQL is the only game-catalog source of truth; there is no hardcoded bootstrap catalog or frontend game array;
+- the launch catalog is persisted by migration and currently seeds `EA SPORTS FC Mobile` and the generic canonical `Ludo` entry;
+- public clients may list active games and read an active game by slug under `/api/public/v1/gamers/*`;
+- authenticated Users may contribute a missing game through `/api/v1/gamers/games`;
+- user-created games remain the same canonical `GamerGame` entity as seeded games; there is no parallel community-game table;
+- obvious duplicate names are normalized before creation and rejected, with a database unique constraint providing concurrency-safe protection;
+- ambiguous or merely similar names are never silently fuzzy-merged;
+- `createdByUserId` records the contributing User when applicable without making that User the owner of catalog truth;
+- Platform Admin may later curate, rename, merge or deactivate catalog spam through its own authorized slice; G1 does not create an Admin catalog UI;
+- the shared `/gamers` page is used by both Web and Telegram delivery and reads/writes only through the canonical Gamers API.
+
+## GamerProfile
+
+```text
+GamerProfile
+  id
+  userId
+  gameId
+  handle
+  openToChallenge
+  createdAt
+  updatedAt
+
+Unique: (userId, gameId)
+```
+
+G2/G3 profile rules:
+
+- one canonical HOOMA `User` may have at most one GamerProfile for a given GamerGame;
+- GamerProfile is game-specific identity and participation state, never a second User identity;
+- the game handle belongs to GamerProfile, while canonical username, display name, photo, and bio remain owned by User/UserPresentation;
+- the same User may have separate GamerProfiles and handles for different games;
+- only profiles with `openToChallenge == true` appear in public Challengers discovery;
+- public Challenger cards expose only GamerProfile `id`, game `handle`, and the canonical public presentation required by the card;
+- Gamers discovery uses the shared Gamer HUD card rather than a second Gamer-specific public profile system; canonical HOOMA identity remains available through `/profile/:username` where navigation is provided;
+- neither public projection exposes canonical `userId`, internal `gameId`, GamerProfile timestamps, login credentials, email, sessions, or other private account data;
+- authenticated member routes may read/update only the current User’s GamerProfile for the requested game;
+- profile/discovery operations require an ACTIVE GamerGame; missing or inactive games are rejected rather than creating orphan/hidden profile state;
+- handle input is normalized for Unicode compatibility, trimmed, and internal whitespace collapsed before persistence;
+- public discovery never invents `ONLINE` presence or other telemetry HOOMA does not own.
+
+## GamerChallenge
+
+```text
+GamerChallenge
+  id
+  gameId
+  challengerProfileId
+  challengedProfileId
+  pairKey
+  status             PENDING | ACCEPTED | DECLINED | CANCELLED
+  createdAt
+  respondedAt?
+  cancelledAt?
+  updatedAt
+```
+
+G3 challenge rules:
+
+- GamerChallenge belongs only to Gamers; it never reuses TeamChallenge, TeamGame, Play Event, Team membership, Team authority, or football challenge tables;
+- challenger and challenged identities are GamerProfile records in the same ACTIVE GamerGame;
+- self-challenge is forbidden in service policy and by a PostgreSQL check constraint;
+- the challenged GamerProfile must be open to challenge at creation time;
+- `pairKey` is derived from the two GamerProfile ids in deterministic sorted order and therefore represents an unordered pair;
+- PostgreSQL owns concurrency safety through a partial unique index on `(gameId, pairKey)` while `status == PENDING`, so same-direction and reverse-direction simultaneous requests cannot create two unresolved challenges;
+- only the challenged GamerProfile’s canonical User may accept or decline a PENDING challenge;
+- only the challenger GamerProfile’s canonical User may cancel a PENDING challenge;
+- repeating the same already-completed action is idempotent; incompatible terminal rewrites are rejected;
+- G3 challenge status transitions remain `PENDING -> ACCEPTED | DECLINED | CANCELLED`. Accepted EA SPORTS FC Mobile challenges may additionally enter the implemented match-session verification bridge described below; this does not create a second challenge identity.
+
+## Match Card and Arena
+
+- an ACCEPTED GamerChallenge is the canonical G3 Match Card; there is deliberately no `GamerMatch` table or duplicate accepted-match identity;
+- Arena is a member projection of the current User’s GamerChallenges for the selected game, not a persistence table;
+- incoming PENDING challenges expose Accept/Reject actions to the challenged User; outgoing PENDING challenges expose Cancel to the challenger;
+- accepted challenges render as Match Cards linking both public Gamer profiles;
+- actual gameplay remains external to HOOMA; HOOMA does not claim game-server telemetry or presence;
+- SQUADS and RANKINGS remain unavailable until their dedicated slices are implemented truthfully;
+- generic ranking calculation, GamerSquad, Gamer Squad Whistle authorization, and global Gamer chat/feed remain future work.
+
+## EA SPORTS FC Mobile match-session bridge
+
+For accepted EA SPORTS FC Mobile challenges only, the live implementation adds one `GamerMatchSession` keyed one-to-one by the canonical accepted `GamerChallenge`.
+
+```text
+GamerMatchSession
+  id
+  challengeId          unique
+  status               WAITING_FOR_CODE | IN_PROGRESS | PENDING_VERIFICATION | VERIFIED | DISPUTED | VOIDED
+  roomCode?
+  submissionDeadline?
+  finalChallengerScore?
+  finalChallengedScore?
+  winnerSide?
+  resolution?
+  resolvedAt?
+  moderatorNotes?
+  createdAt
+  updatedAt
+
+GamerMatchSubmission
+  id
+  matchSessionId
+  side                  CHALLENGER | CHALLENGED
+  challengerScore
+  challengedScore
+  proofObjectKey
+  proofContentType
+  proofSizeBytes
+  submittedAt
+  updatedAt
+
+Unique: (matchSessionId, side)
+```
+
+Rules:
+
+- only participants in the accepted EA FC challenge may access the match session;
+- the challenger is the room host and is the only participant allowed to publish the room code;
+- each participant submits a score from their own perspective; the API converts it to canonical challenger/challenged coordinates;
+- proof accepts JPEG/PNG/WebP up to 5 MiB and stores bytes in object storage, with only object metadata in PostgreSQL;
+- aligned scorecards reconcile to `VERIFIED`; conflicting scorecards become `DISPUTED`; a single scorecard may verify after the implemented timeout;
+- only `PLATFORM_ADMIN` may resolve or void disputes, with durable audit evidence;
+- the bridge does not claim to create the external game lobby or retrieve authoritative gameplay telemetry from EA.
+
+---
+
+# 20. Pitch canonical Place capability
+
+Pitch is an implemented current product over canonical Place.
+
+Canonical Pitch ownership is:
+
+```text
+Place
+  -> physical identity, location, contact, and PlaceImage[]
+  -> PlaceOwnership / PlaceOwnershipClaim
+  -> PlaceCapability(kind=PITCH)
+       = current approved/public Pitch profile and hourly pricing
+  -> PlaceCapabilityApplication(kind=PITCH)
+       = verified-owner proposed Pitch profile/pricing update
+```
+
+Rules:
+
+- `Place` is the only physical venue record;
+- `Place.phone`, `Place.email`, and `Place.websiteUrl` are the single contact authority for Pitch;
+- `PlaceImage[]` is the runtime image authority; nullable internal `PlaceImage.objectKey` records the exact typed key for new managed uploads and is absent from public Place image DTOs;
+- existing-gallery mutations acquire the canonical Place row lock before gallery reads and hold it through transaction completion; the existing unique `(placeId, sortOrder)` constraint and two-phase ordering remain intact;
+- new managed Place uploads use shared `PHOTO_STANDARD` master-only processing and typed configured-scope `PLACE_PHOTO` object keys; historical nullable-key rows retain the exact `place-images/{placeId}/{imageId}` delivery and cleanup fallback without backfill;
+- managed Place image cleanup uses `place.image.reconcile-object` OutboxEvent payloads containing `placeId`, `imageId`, and the exact persisted typed key or historical fallback key;
+- upload intents use image ID as event ID and a one-hour reconciliation grace period; gallery attachment consumes an unexpired PENDING intent with zero prior retry attempts and an exactly matching key payload in the same transaction as insertion, while failed/abandoned writes retain cleanup ownership;
+- atomic one-for-one replacement creates a new immutable `PlaceImage.id` at the previous image's sort position inside the canonical Place lock and commits the old managed-object cleanup intent with that transition; upload replacement consumes an unexpired unclaimed prepared intent inside the transaction and rejects a stale target without retiring the old image;
+  - managed gallery deletion atomically creates the cleanup event; external URLs do not create physical cleanup;
+- the Places Worker handler accepts only the exact historical key or configured-scope typed `master.webp` key for the same Place/image identity, refuses mismatches, and skips objects still referenced by persisted key, canonical gallery identity or delivery URL; existing Outbox leases, backoff and FAILED records retain retry/recovery semantics;
+- `PlaceCapability(kind=PITCH)` owns the current approved Pitch summary, hourly rate, and currency;
+- a Pitch suggestion creates pending Place + pending PITCH capability with submitted hourly rate/currency together;
+- approval of a community suggestion does not grant Place ownership to the suggester;
+- later Pitch application submission requires verified Place ownership;
+- `PlaceCapabilityApplication(kind=PITCH)` contains Pitch-owned summary/pricing proposal data only and must not duplicate Place contact;
+- pending/rejected owner applications never overwrite the last approved public Pitch profile;
+- public Pitch projection requires complete supported hourly pricing and never invents fallback pricing.
+
+Pitch suggestion, provenance, pricing, and ownership-claim rules are consolidated in `docs/DECISIONS.md`.
+
+---
+
+# 21. Authorized Ride and Requests concepts
+
+Ride, Requests and Donations are separate domain-owned vertical slices. The canonical models below describe current source-backed ownership. Fundraising and Payments remain separate owners and are not implied by Ride, Requests or Donations persistence.
+
+RIDE-002 establishes the core Ride-owned canonical persistence:
+
+```text
+RideOffer
+RideRequest
+RideParticipation
+RideMeetingPoint
+RideOfferWaypoint
+RideOfferVehiclePhoto
+```
+
+Ride context values are:
+
+```text
+MATCHDAY
+GENERAL
+```
+
+`MATCHDAY` means football/event transportation. `GENERAL` is the canonical value behind user-facing Anywhere Ride. Matchday Ride and Anywhere Ride are contexts/views over the same Ride domain, not separate durable domains or duplicate backend systems.
+
+Ride compensation terms are advertised Ride terms only:
+
+```text
+FREE
+CASH
+```
+
+Driver offers may advertise `FREE` or `CASH` with positive integer minor-unit amount, ISO currency and basis. Passenger requests may advertise no cash offer (`FREE`) or a `CASH` offer with positive integer minor-unit amount and ISO currency. Human-entered cash amounts must convert through the shared supported cash-currency exponent source before becoming canonical minor units; current supported cash currencies are `TND`, `EUR` and `USD`, with `TND` using three decimal minor-unit precision. Ride contracts/domain policy reject payment-processing state such as payment intents, checkout, settlement, wallet, card/provider callbacks, paid status or payment-received status; payment execution belongs to the separately governed Payments domain if implemented.
+
+Ride destination uses exactly one strategy: owning Event reference, canonical Place reference, or Ride-owned custom destination label. The database enforces this for `RideOffer` and `RideRequest`. Event and Place display data remains owned by those domains and is read through narrow reference ports. Ride public projections must omit exact private pickup or meeting location.
+
+RideRequest audience scope is Ride-owned. `GLOBAL` requests have zero Community targets and are public through normal Ride request discovery. `COMMUNITY` requests persist exact `RideRequestCommunityAudience` target rows and are excluded from public Ride request list/detail. User-facing `All my HOOMAs` is a write-time command that resolves current active memberships into exact target rows; there is no durable `ALL_MY_HOOMAS` state. Community HOOMA NOW composes active/open/unexpired canonical RideRequests for explicitly targeted active Communities where the requester and viewer are active members. HOOMA NOW does not own, copy, or mutate RideRequest lifecycle, and the same RideRequest ID appears in every targeted Community feed.
+
+Ride participation uses a separate `RideParticipation` record rather than passenger arrays. Persistence enforces one participation identity per `RideOffer`/passenger User, while passenger requests still require driver/owner acceptance before they consume accepted capacity. Drivers cannot join their own Ride Offer as passengers. Offer, request and participation cancellation rules are owned by Rides and must preserve terminal lifecycle history.
+
+Ride waypoints are ordered `RideOfferWaypoint` records with optional canonical Place references and Ride-owned area labels; no JSON route blob or geospatial-route provider dependency is part of the current core persistence.
+
+Ride vehicle-photo bytes belong in object storage. `RideOfferVehiclePhoto` is a single-purpose Ride-owned metadata record for the managed object key, content type, size and lifecycle fields until a separately authorized generic Media domain exists. PostgreSQL must not store photo bytes, base64 payloads, storage credentials or polymorphic generic media ownership for this slice.
+
+New Ride vehicle-photo uploads are decoded and format/MIME/pixel-limit validated through shared mechanics before any object write. The canonical Ride record continues to describe the submitted bytes and normalized original MIME; inspection does not transform the image or change the one-photo relation, key convention or cleanup ownership. Invalid input cannot replace the existing record. Historical stored photos retain their existing read behavior.
+
+Each accepted upload records a delayed Ride-owned Outbox reconciliation intent for the exact planned `ride-offer-vehicles/{rideOfferId}/{photoId}` key before PUT. Publication consumes the matching pending intent in the same transaction as `RideOfferVehiclePhoto` adoption and schedules any replaced key there; deletion schedules the removed key in its metadata transaction. The Ride cleanup Worker validates the exact key and payload identity and refuses physical deletion while any canonical metadata row still references the object. Existing historical cleanup payloads remain consumable without changing stored-photo reads or requiring a backfill.
+
+Requests owns one canonical `HelpRequest` domain. The model below describes current source-backed Request truth. FundMe/Fundraising and Donations remain separate owners and are not implied by the Requests model.
+
+```text
+HelpRequest
+  createdByUserId
+  publisherCommunityId?
+  publisherTeamId?
+  publisherAthletesCommunityId?
+  audienceScope                 PUBLIC | HOOMA_COMMUNITY | ATHLETES_COMMUNITY
+  audienceCommunityId?
+  audienceAthletesCommunityId?
+  legacy compatibility          category, itemKind
+  requestType?                  SPORT | COMMUNITY
+  sport?                        canonical AthletesSport; SPORT corrected taxonomy only
+  subcategoryId?
+  needId?
+  customNeed?
+  title
+  description
+  quantityNeeded?
+  sizeLabel?
+  conditionPreference?          ANY | NEW_ONLY | USED_OK
+  placeId?
+  city?
+  houma?
+  fullAddress?                  private write/persistence data
+  locationNote?
+  neededByAt?
+  expiresAt?
+  status                        OPEN | IN_PROGRESS | FULFILLED | CANCELLED | EXPIRED
+  fulfilledAt?
+  cancelledAt?
+  image?                        one HelpRequestImage
+  createdAt
+  updatedAt
+
+HelpRequestResponse
+  requestId
+  responderUserId
+  message
+  status                        PENDING | ACCEPTED | DECLINED | WITHDRAWN
+  acceptedAt?
+  declinedAt?
+  withdrawnAt?
+  createdAt
+  updatedAt
+  UNIQUE(requestId, responderUserId)
+
+HelpRequestImage
+  requestId                     UNIQUE
+  source                        UPLOAD | EXTERNAL_URL
+  objectKey?
+  externalUrl?
+  contentType?
+  sizeBytes?
+  createdAt
+  updatedAt
+```
+
+`HelpTaxonomySubcategory` belongs to exactly one Request root. SPORT subcategories carry canonical `AthletesSport`; COMMUNITY subcategories carry no Sport. Corrected selections require matching Request Type/subcategory and Need/subcategory relationships; SPORT additionally requires the Request sport to match the selected SPORT subcategory at the database boundary.
+
+Current Community categories in the clean branch include Lost & Found, Questions & Advice, Personal & People Needs, Local Help & Services, Community Activities, Borrow & Share, Information & Notice, and Other. Custom Need text is stored on the HelpRequest only when the selected Need allows it; user text never creates a new global taxonomy row.
+
+`fullAddress` is optional precise location owned by HelpRequest persistence and remains omitted from current public/member Request DTOs. City and Houma are the privacy-safe location projection until an explicit precise-location viewer policy is authorized.
+
+Request coordination is private `HelpRequestResponse` state, not a public comment thread. Accepting a response moves an OPEN Request to `IN_PROGRESS`; fulfillment/cancellation remain Request-owned service transitions. Requester/responder display data comes from canonical Identity presentation readers rather than copied profile columns.
+
+Current Request media is one optional Request-owned metadata record. Uploaded bytes live in shared object storage; external URLs remain explicitly validated Request media input. Media delivery remains authorization-aware and cleanup uses the existing Worker/outbox pattern.
+
+Requests does not own Ride, Fundraising, Donations, Payments or generic action state. FundMe and Donations are Help navigation siblings with independently owned state.
+
+## Donations
+
+Donations persists free physical-item offers, claims and ordered images in its own domain tables. It shares only the canonical Help taxonomy, Identity presentation, object storage/media processing and Outbox/Worker infrastructure.
+
+```text
+DonationOffer
+  createdByUserId
+  publisherCommunityId? / publisherTeamId? / publisherAthletesCommunityId?  at most one
+  audienceScope                 PUBLIC | HOOMA_COMMUNITY | ATHLETES_COMMUNITY
+  audienceCommunityId? / audienceAthletesCommunityId?
+  donationType                  SPORT | COMMUNITY
+  sport?                        canonical AthletesSport for SPORT
+  subcategoryId + needId        active DONATIONS taxonomy; PRODUCT only
+  title / description
+  quantityOffered
+  sizeLabel? / condition         NEW | LIKE_NEW | GOOD | FAIR
+  city? / houma? / fullAddress? / locationNote?
+  status                        OPEN | FULFILLED | CANCELLED | EXPIRED
+  expiresAt?
+
+DonationClaim
+  donationOfferId
+  claimantUserId
+  quantity / private message
+  status                        PENDING | ACCEPTED | DECLINED | WITHDRAWN | FULFILLED
+  acceptedAt? / declinedAt? / withdrawnAt? / fulfilledAt?
+  UNIQUE(donationOfferId, claimantUserId)
+
+DonationImage
+  donationOfferId
+  sortOrder                     0..3, unique per offer
+  source                        UPLOAD | EXTERNAL_URL
+  objectKey? / externalUrl?
+  contentType? / sizeBytes?
+```
+
+Only ACCEPTED and FULFILLED claim quantities reserve stock. Acceptance locks the owning offer row and checks the aggregate reserved quantity before changing claim state. Exact `fullAddress` is excluded from public/member offer DTOs and is exposed only through the Donations-owned pickup authorization endpoint to an offer manager or accepted/fulfilled claimant. Uploaded photo bytes use master-only `PHOTO_STANDARD` processing and typed `DONATION_PHOTO` keys; a Donations Worker validates cleanup identity and current references before removing storage objects.
+
+---
+
+# 22. Fundraising
+
+Fundraising stores campaigns, network-aware public crypto destinations, contribution records, immutable contribution transition events, organizer updates and one managed campaign cover. Campaign and contribution amounts use integer minor units and the campaign currency. Raised totals and supporter counts are derived from `CONFIRMED` contributions; there is no editable raised-total column. Idempotency is scoped by campaign, supporter and idempotency key. Only an authorized campaign manager confirms or voids a contribution, with a reason recorded in the event history. `FundraiserBudgetItem` is not implemented in this slice.
+
+```text
+Fundraiser
+  createdByUserId
+  publisherCommunityId? / publisherTeamId? / publisherAthletesCommunityId?  at most one
+  audienceScope                 PUBLIC | HOOMA_COMMUNITY | ATHLETES_COMMUNITY
+  audienceCommunityId? / audienceAthletesCommunityId?
+  category                      EQUIPMENT_GEAR | INFRASTRUCTURE | EVENTS | TRAVEL | OTHER
+  title / summary / description
+  goalAmountMinor / currency    TND | EUR | USD
+  status                        ACTIVE | PAUSED | COMPLETED | CANCELLED | EXPIRED
+  deadline?
+
+FundraiserCryptoDestination
+  fundraiserId                  unique
+  network / tokenCode / address
+  memo?
+
+FundraiserContribution
+  fundraiserId / supporterUserId
+  amountMinor / currency
+  method                        CASH | CRYPTO
+  status                        PENDING | CONFIRMED | VOIDED
+  visibility                    PUBLIC | ANONYMOUS
+  idempotencyKey / cryptoReference?
+  UNIQUE(fundraiserId, supporterUserId, idempotencyKey)
+
+FundraiserContributionEvent
+  contributionId / actorUserId
+  eventType                     CREATED | CONFIRMED | VOIDED
+  fromStatus? / toStatus / reason?
+
+FundraiserUpdate
+  fundraiserId / authorUserId
+  title / body
+
+FundraiserMedia
+  fundraiserId                  unique
+  objectKey / contentType / sizeBytes
+```
+
+Fundraising never holds or processes the contribution itself and has no card/provider checkout. Crypto records expose only public network, token and destination data; secrets are rejected. Campaign manager authority follows current publisher roles. Managed cover bytes use master-only `PHOTO_STANDARD` processing, a Fundraising-owned key namespace and reference-checked Worker cleanup. Fundraising does not reuse `HelpRequest` or Donations persistence.
+
+Other future domains or capabilities must be added only when their owning source, contracts, persistence and authorization are explicitly implemented. Do not pre-create speculative canonical models here.
+
+---
+
+# 23. Migration requirement
+
+HOOMA owns its migration history. Every durable schema change uses a committed migration; production `prisma db push` is not a substitute. Before first public release, any migration-history consolidation is a separate explicit reviewed database task proven from a clean database rather than an automatic requirement. After release, shipped migration history is forward-only.
+
+---
+
+# 24. Completion rule
+
+A model is not considered correct because this file exists.
+
+Normalization for a current domain is complete only when:
+
+```text
+CANONICAL_MODEL
+      =
+schema.prisma
+      =
+initial migration result
+      =
+repository fields/constraints
+      =
+service policy
+      =
+contracts
+      =
+integration test behavior
+      =
+public/private UI projection
+```
+
+Any mismatch is a blocker, not a reason for a compatibility patch.
+
+## PageBanner canonical model
+
+`PageBannerPlacement` is the canonical owner of the approved page placement IDs and Admin-controlled enabled state. `PageBannerSlide` owns ordered slide metadata, click destination policy and enabled/decorative state. `PageBannerSlideVariant` owns processed object descriptors; image bytes remain in S3-compatible object storage. Placement and slide mutations are authorized by Platform Admin and audit through the canonical AuditWriter. Public metadata filters disabled placements/slides. Updated clients negotiate `X-Hooma-PageBanner-Delivery: immutable` to receive stable `/api/public/v1/banners/:placementId/artwork/:mediaId/:filename` URLs without exposing storage keys. PageBanner resolves the active canonical variant descriptor and reads bytes through the existing ObjectStorage port; no public bucket or second media owner is introduced. Successful bytes use `public, max-age=31536000, immutable` and a content-derived ETag. Metadata varies by the explicit delivery capability and, like errors, uses `no-store`. Existing clients without the capability retain five-minute signed descriptors during rolling deployment. Disabled/deleted/replaced identities are refused on requests reaching the API; browser-cached public bytes may persist after removal.
+
+The public slide projection exposes `artworkVersion` from the existing owning `mediaId`. Replacing artwork changes this version even when the slide ID is retained. Frontend resource reuse requires a matching artwork version, slide, placement, variant, dimensions and content type, plus the original signed URL remaining outside the 60-second expiry margin. Retaining a resource never extends its signature's original expiry or grants stale metadata authority. Missing artwork versions disable signed-URL retention. Immutable delivery is explicit (`delivery: IMMUTABLE`, `expiresAt: null`), has no signature-expiry refresh, and still obeys current metadata eligibility; signed descriptors retain expiry safety checks. Relative API artwork URLs resolve against an explicit frontend API transport origin when configured.
+
+## Current Athletes WebSession activity projection
+
+The merged foundation keeps `WebSession.lastSeenAt` under Identity ownership and exposes only the narrow batched `UserLastSeenReader` to Athletes. Athletes preserves its canonical active membership list and projects nullable Identity activity alongside canonical UserPresentation fields; a missing active WebSession produces `lastSeenAt == null` rather than removing the member or fabricating online/offline state. No presence table, Redis presence layer, Telegram fallback, or duplicate user identity model is introduced by this slice.

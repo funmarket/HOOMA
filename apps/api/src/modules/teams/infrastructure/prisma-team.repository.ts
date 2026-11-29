@@ -1,675 +1,755 @@
-import { Prisma } from '@hooma/database';
+import type { Prisma, PrismaClient } from "@hooma/database";
+import { TEAM_IDENTITY_MEDIA_RECONCILE_TOPIC } from "@hooma/contracts/teams";
 import type {
+  TeamCapabilityInput,
   TeamChallengeCreateInput,
-  TeamChallengeMessageCreateInput,
   TeamCreateInput,
-  TeamLineupCreateInput,
-  TeamLineupUpdateInput,
-  TeamPlayerCreateInput,
+  TeamLineupInput,
   TeamUpdateInput,
-} from '@hooma/contracts';
-import type { DatabaseClient } from '../../../infrastructure/database/prisma.js';
-import { AppError } from '../../../http/errors/app-error.js';
-import { decodeTimeIdCursor, encodeTimeIdCursor } from '../../../infrastructure/database/cursor.js';
-import type { TeamListInput, TeamRepository } from '../application/team-repository.js';
+} from "@hooma/contracts";
+import type {
+  TeamAccessRecord,
+  TeamListInput,
+  TeamRepository,
+} from "../application/team.repository.js";
 
-const lineupSlotSelect = {
-  id: true,
-  role: true,
-  x: true,
-  y: true,
-  isStarter: true,
-  sortOrder: true,
-  player: {
-    select: {
-      id: true,
-      userId: true,
-      displayName: true,
-      shirtNumber: true,
-      position: true,
-      photoUrl: true,
-    },
-  },
-} satisfies Prisma.TeamLineupSlotSelect;
+function slugify(value: string): string {
+  return (
+    value
+      .trim()
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 70) || "team"
+  );
+}
+
+function teamCreateData(
+  userId: string,
+  input: TeamCreateInput,
+  slug: string,
+): Prisma.TeamUncheckedCreateInput {
+  return {
+    communityId: input.communityId,
+    name: input.name,
+    slug,
+    createdByUserId: userId,
+    ...(input.motto !== undefined ? { motto: input.motto } : {}),
+    ...(input.city !== undefined ? { city: input.city } : {}),
+    ...(input.houma !== undefined ? { houma: input.houma } : {}),
+    ...(input.badgeUrl !== undefined
+      ? {
+          badgeUrl: input.badgeUrl,
+          badgeMediaId: null,
+          badgeObjectKey: null,
+          badgeContentType: null,
+          badgeSizeBytes: null,
+        }
+      : {}),
+    ...(input.bannerUrl !== undefined
+      ? {
+          bannerUrl: input.bannerUrl,
+          bannerMediaId: null,
+          bannerObjectKey: null,
+          bannerContentType: null,
+          bannerSizeBytes: null,
+        }
+      : {}),
+  };
+}
+
+function teamUpdateData(input: TeamUpdateInput): Prisma.TeamUncheckedUpdateInput {
+  return {
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.motto !== undefined ? { motto: input.motto } : {}),
+    ...(input.city !== undefined ? { city: input.city } : {}),
+    ...(input.houma !== undefined ? { houma: input.houma } : {}),
+    ...(input.badgeUrl !== undefined
+      ? {
+          badgeUrl: input.badgeUrl,
+          badgeMediaId: null,
+          badgeObjectKey: null,
+          badgeContentType: null,
+          badgeSizeBytes: null,
+        }
+      : {}),
+    ...(input.bannerUrl !== undefined
+      ? {
+          bannerUrl: input.bannerUrl,
+          bannerMediaId: null,
+          bannerObjectKey: null,
+          bannerContentType: null,
+          bannerSizeBytes: null,
+        }
+      : {}),
+  };
+}
+
+function lineupSlots(input: TeamLineupInput) {
+  return input.slots.map((slot) => ({
+    teamPlayerId: slot.teamPlayerId ?? null,
+    position: slot.position,
+    x: slot.x,
+    y: slot.y,
+    isStarter: slot.isStarter,
+    sortOrder: slot.sortOrder,
+  }));
+}
+
+function publicCommunityTeamFilter(): Prisma.TeamWhereInput {
+  return {
+    OR: [{ communityId: null }, { community: { visibility: "PUBLIC" } }],
+  };
+}
 
 const lineupSelect = {
   id: true,
   name: true,
   formation: true,
   matchFormat: true,
+  published: true,
   isCurrent: true,
-  isPublished: true,
+  updatedAt: true,
   slots: {
-    select: lineupSlotSelect,
-    orderBy: [{ sortOrder: 'asc' as const }, { id: 'asc' as const }],
+    orderBy: { sortOrder: "asc" as const },
+    select: {
+      id: true,
+      teamPlayerId: true,
+      position: true,
+      x: true,
+      y: true,
+      isStarter: true,
+      sortOrder: true,
+    },
   },
 } satisfies Prisma.TeamLineupSelect;
 
-const publicTeamSelect = {
+const teamSummarySelect = {
   id: true,
-  communityId: true,
+  slug: true,
   name: true,
+  motto: true,
   city: true,
   houma: true,
   badgeUrl: true,
-  status: true,
-  isPublic: true,
-  acceptingChallenges: true,
-  createdAt: true,
-  community: { select: { id: true, name: true, avatarUrl: true } },
-  players: {
-    where: { isActive: true },
-    take: 8,
-    select: {
-      id: true,
-      displayName: true,
-      shirtNumber: true,
-      position: true,
-      photoUrl: true,
-    },
-    orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
-  },
-  lineups: {
-    where: { isCurrent: true, isPublished: true, deletedAt: null },
-    take: 1,
-    select: {
-      id: true,
-      name: true,
-      formation: true,
-      matchFormat: true,
-      isCurrent: true,
-      isPublished: true,
-    },
-    orderBy: [{ updatedAt: 'desc' as const }],
-  },
-  _count: { select: { players: { where: { isActive: true } } } },
+  badgeMediaId: true,
+  bannerUrl: true,
+  bannerMediaId: true,
+  communityId: true,
+  _count: { select: { players: { where: { leftAt: null, active: true } } } },
 } satisfies Prisma.TeamSelect;
 
-const teamDetailSelect = {
-  ...publicTeamSelect,
-  lineups: {
-    where: { deletedAt: null },
-    take: 1,
-    select: lineupSelect,
-    orderBy: [{ isCurrent: 'desc' as const }, { updatedAt: 'desc' as const }],
+const gamePlaceSelect = {
+  id: true,
+  name: true,
+  address: true,
+  city: true,
+  houma: true,
+} satisfies Prisma.PlaceSelect;
+
+function withTeamIdentityUrls<
+  T extends {
+    id: string;
+    badgeUrl: string | null;
+    badgeMediaId: string | null;
+    bannerUrl: string | null;
+    bannerMediaId: string | null;
   },
-} satisfies Prisma.TeamSelect;
-
-const publicTeamDetailSelect = {
-  ...teamDetailSelect,
-  lineups: {
-    ...teamDetailSelect.lineups,
-    where: { isCurrent: true, isPublished: true, deletedAt: null },
-  },
-} satisfies Prisma.TeamSelect;
-
-const challengeInclude = {
-  challengerTeam: {
-    select: { id: true, name: true, badgeUrl: true, city: true, houma: true, communityId: true },
-  },
-  challengedTeam: {
-    select: { id: true, name: true, badgeUrl: true, city: true, houma: true, communityId: true },
-  },
-  game: true,
-} satisfies Prisma.TeamChallengeInclude;
-
-const challengeDetailInclude = {
-  challengerTeam: { select: teamDetailSelect },
-  challengedTeam: { select: teamDetailSelect },
-  game: {
-    include: {
-      homeTeam: { select: teamDetailSelect },
-      awayTeam: { select: teamDetailSelect },
-      challenge: true,
-    },
-  },
-} satisfies Prisma.TeamChallengeInclude;
-
-const gameDetailInclude = {
-  homeTeam: { select: teamDetailSelect },
-  awayTeam: { select: teamDetailSelect },
-  challenge: {
-    include: {
-      challengerTeam: { select: teamDetailSelect },
-      challengedTeam: { select: teamDetailSelect },
-      game: true,
-    },
-  },
-} satisfies Prisma.TeamGameInclude;
-
-const matchSize: Record<TeamLineupCreateInput['matchFormat'], number> = {
-  FIVE_V_FIVE: 5,
-  SIX_V_SIX: 6,
-  SEVEN_V_SEVEN: 7,
-  EIGHT_V_EIGHT: 8,
-  NINE_V_NINE: 9,
-  ELEVEN_V_ELEVEN: 11,
-};
-
-async function validateLineupInput(
-  tx: Prisma.TransactionClient,
-  teamId: string,
-  input: TeamLineupCreateInput | TeamLineupUpdateInput,
-) {
-  const starters = input.slots.filter((slot) => slot.isStarter);
-  if (starters.length > matchSize[input.matchFormat]) {
-    throw new AppError(
-      409,
-      'TEAM_LINEUP_TOO_MANY_STARTERS',
-      `This match format allows ${matchSize[input.matchFormat]} starters.`,
-    );
-  }
-
-  const playerIds = input.slots.flatMap((slot) => (slot.playerId ? [slot.playerId] : []));
-  if (new Set(playerIds).size !== playerIds.length) {
-    throw new AppError(409, 'TEAM_LINEUP_DUPLICATE_PLAYER', 'A Team player can appear only once.');
-  }
-  if (!playerIds.length) return;
-
-  const activePlayers = await tx.teamPlayer.findMany({
-    where: { id: { in: playerIds }, teamId, isActive: true },
-    select: { id: true },
-  });
-  if (activePlayers.length !== playerIds.length) {
-    throw new AppError(
-      409,
-      'TEAM_LINEUP_PLAYER_INVALID',
-      'Lineup players must be active players on this Team.',
-    );
-  }
+>(row: T) {
+  const { badgeMediaId, bannerMediaId, ...publicRow } = row;
+  return {
+    ...publicRow,
+    badgeUrl: badgeMediaId
+      ? `/api/public/v1/teams/${encodeURIComponent(row.id)}/identity/badge/content`
+      : row.badgeUrl,
+    bannerUrl: bannerMediaId
+      ? `/api/public/v1/teams/${encodeURIComponent(row.id)}/identity/banner/content`
+      : row.bannerUrl,
+  };
 }
-
 export class PrismaTeamRepository implements TeamRepository {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(private readonly db: PrismaClient) {}
 
   async listPublic(input: TeamListInput) {
-    const cursor = input.cursor ? decodeTimeIdCursor(input.cursor, 'Team') : null;
+    const search = input.search?.trim();
     const rows = await this.db.team.findMany({
       where: {
-        status: 'ACTIVE',
-        isPublic: true,
-        deletedAt: null,
-        ...(input.city ? { city: { contains: input.city, mode: 'insensitive' } } : {}),
-        ...(input.houma ? { houma: { contains: input.houma, mode: 'insensitive' } } : {}),
-        ...(input.search
+        status: "ACTIVE",
+        AND: [publicCommunityTeamFilter()],
+        ...(search
           ? {
               OR: [
-                { name: { contains: input.search, mode: 'insensitive' } },
-                { city: { contains: input.search, mode: 'insensitive' } },
-                { houma: { contains: input.search, mode: 'insensitive' } },
+                { name: { contains: search, mode: "insensitive" } },
+                { city: { contains: search, mode: "insensitive" } },
+                { houma: { contains: search, mode: "insensitive" } },
               ],
             }
           : {}),
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: cursor.at } },
-                { createdAt: cursor.at, id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        ...(input.city ? { city: { contains: input.city.trim(), mode: "insensitive" } } : {}),
+        ...(input.houma ? { houma: { contains: input.houma.trim(), mode: "insensitive" } } : {}),
       },
-      select: publicTeamSelect,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: input.limit + 1,
+      ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+      select: teamSummarySelect,
     });
-    const hasMore = rows.length > input.limit;
-    const items = hasMore ? rows.slice(0, input.limit) : rows;
-    const last = items.at(-1);
     return {
-      items,
-      nextCursor: hasMore && last ? encodeTimeIdCursor(last.createdAt, last.id) : null,
+      items: rows.slice(0, input.limit).map(withTeamIdentityUrls),
+      nextCursor: rows.length > input.limit ? (rows[input.limit - 1]?.id ?? null) : null,
     };
   }
 
-  getPublic(teamId: string) {
-    return this.db.team.findFirst({
-      where: { id: teamId, status: 'ACTIVE', isPublic: true, deletedAt: null },
-      select: publicTeamDetailSelect,
-    });
-  }
-
-  getCurrentLineup(teamId: string) {
-    return this.db.teamLineup.findFirst({
-      where: { teamId, isCurrent: true, deletedAt: null },
-      select: lineupSelect,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    });
-  }
-
-  async listManagedTeams(teamIds: string[]) {
-    if (!teamIds.length) return { items: [] };
-    const items = await this.db.team.findMany({
-      where: { id: { in: teamIds }, status: 'ACTIVE', deletedAt: null },
-      select: teamDetailSelect,
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    });
-    return { items };
-  }
-
-  async getChallenge(challengeId: string, managedTeamIds: string[]) {
-    const challenge = await this.db.teamChallenge.findUnique({
-      where: { id: challengeId },
-      include: challengeDetailInclude,
-    });
-    if (!challenge) throw new AppError(404, 'TEAM_CHALLENGE_NOT_FOUND', 'Challenge not found.');
-    const canAccess = [challenge.challengerTeamId, challenge.challengedTeamId].some((teamId) =>
-      managedTeamIds.includes(teamId),
-    );
-    if (!canAccess) {
-      throw new AppError(403, 'TEAM_CHALLENGE_ACCESS_DENIED', 'Not allowed for this challenge.');
-    }
-    return challenge;
-  }
-
-  async getGame(gameId: string) {
-    const game = await this.db.teamGame.findUnique({
-      where: { id: gameId },
-      include: gameDetailInclude,
-    });
-    if (!game) throw new AppError(404, 'TEAM_GAME_NOT_FOUND', 'Game not found.');
-    return game;
-  }
-
-  getTeamAccess(teamId: string) {
-    return this.db.team.findFirst({
-      where: { id: teamId, deletedAt: null },
-      select: { id: true, communityId: true, status: true },
-    });
-  }
-
-  async getCommunityCoachAccess(userId: string, communityId: string) {
-    const membership = await this.db.membership.findFirst({
-      where: {
-        userId,
-        communityId,
-        status: 'ACTIVE',
-        role: { in: ['OWNER', 'ADMIN'] },
-        community: { deletedAt: null },
-      },
-      select: { communityId: true, role: true },
-    });
-    if (!membership || (membership.role !== 'OWNER' && membership.role !== 'ADMIN')) return null;
-    return { communityId: membership.communityId, role: membership.role };
-  }
-
-  async getTeamManagerAccess(userId: string, teamId: string) {
-    const team = await this.db.team.findFirst({
-      where: { id: teamId, deletedAt: null },
+  async getPublic(teamId: string) {
+    const row = await this.db.team.findFirst({
+      where: { id: teamId, status: "ACTIVE", AND: [publicCommunityTeamFilter()] },
       select: {
         id: true,
         communityId: true,
-        community: {
+        slug: true,
+        name: true,
+        motto: true,
+        city: true,
+        houma: true,
+        badgeUrl: true,
+        badgeMediaId: true,
+        bannerUrl: true,
+        bannerMediaId: true,
+        community: { select: { id: true, name: true, slug: true } },
+        players: {
+          where: { leftAt: null, active: true },
           select: {
-            memberships: {
-              where: { userId, status: 'ACTIVE', role: { in: ['OWNER', 'ADMIN'] } },
-              take: 1,
-              select: { role: true },
-            },
+            id: true,
+            userId: true,
+            joinedAt: true,
+            user: { select: { presentation: true } },
           },
+          orderBy: { joinedAt: "asc" },
+        },
+        responsibilities: {
+          where: { revokedAt: null },
+          select: { userId: true, role: true, user: { select: { presentation: true } } },
+        },
+        lineups: {
+          where: { published: true, active: true },
+          orderBy: { updatedAt: "desc" },
+          take: 1,
+          select: lineupSelect,
         },
       },
     });
-    const role = team?.community.memberships[0]?.role;
-    if (!team || (role !== 'OWNER' && role !== 'ADMIN')) return null;
-    return { id: team.id, communityId: team.communityId, role };
+    return row ? withTeamIdentityUrls(row) : null;
   }
 
-  async getManagedTeamIds(userId: string) {
+  async listMine(userId: string) {
     const rows = await this.db.team.findMany({
       where: {
-        deletedAt: null,
+        status: "ACTIVE",
+        players: { some: { userId, leftAt: null, active: true } },
+      },
+      select: teamSummarySelect,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    });
+    return rows.map(withTeamIdentityUrls);
+  }
+
+  async listManaged(userId: string) {
+    const rows = await this.db.team.findMany({
+      where: { status: "ACTIVE", OR: this.managedTeamFilters(userId) },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        badgeUrl: true,
+        badgeMediaId: true,
+        bannerUrl: true,
+        bannerMediaId: true,
+        communityId: true,
+        city: true,
+        houma: true,
+      },
+      orderBy: { name: "asc" },
+    });
+    return rows.map(withTeamIdentityUrls);
+  }
+
+  async access(teamId: string, userId: string): Promise<TeamAccessRecord | null> {
+    const team = await this.db.team.findUnique({
+      where: { id: teamId },
+      select: {
+        status: true,
+        communityId: true,
+        responsibilities: { where: { userId, revokedAt: null }, select: { role: true } },
+        capabilityGrants: { where: { userId, revokedAt: null }, select: { capability: true } },
         community: {
-          memberships: {
-            some: { userId, status: 'ACTIVE', role: { in: ['OWNER', 'ADMIN'] } },
-          },
+          select: { memberships: { where: { userId, leftAt: null }, select: { role: true } } },
         },
       },
+    });
+    if (!team || team.status !== "ACTIVE") return null;
+    const responsibility =
+      team.responsibilities.find((row) => row.role === "COACH")?.role ??
+      team.responsibilities[0]?.role ??
+      null;
+    return {
+      communityId: team.communityId,
+      responsibility,
+      grants: team.capabilityGrants.map((row) => row.capability),
+      communityRole: team.community?.memberships[0]?.role ?? null,
+    };
+  }
+
+  async create(userId: string, input: TeamCreateInput) {
+    const base = slugify(input.name);
+    let slug = base;
+    let suffix = 1;
+    while (await this.db.team.findUnique({ where: { slug }, select: { id: true } })) {
+      slug = `${base}-${suffix++}`;
+    }
+    return this.db.$transaction(async (tx) => {
+      const team = await tx.team.create({ data: teamCreateData(userId, input, slug) });
+      await tx.teamPlayer.create({ data: { teamId: team.id, userId } });
+      await tx.teamResponsibilityAssignment.create({
+        data: { teamId: team.id, userId, role: "COACH" },
+      });
+      return team;
+    });
+  }
+
+  async update(teamId: string, input: TeamUpdateInput) {
+    return this.db.$transaction(async (tx) => {
+      const current = await tx.team.findUniqueOrThrow({
+        where: { id: teamId },
+        select: {
+          badgeMediaId: true,
+          badgeObjectKey: true,
+          bannerMediaId: true,
+          bannerObjectKey: true,
+        },
+      });
+      const updated = await tx.team.update({ where: { id: teamId }, data: teamUpdateData(input) });
+      const cleanup = [
+        input.badgeUrl !== undefined && current.badgeMediaId && current.badgeObjectKey
+          ? {
+              mediaId: current.badgeMediaId,
+              objectKey: current.badgeObjectKey,
+              slot: "badge" as const,
+            }
+          : null,
+        input.bannerUrl !== undefined && current.bannerMediaId && current.bannerObjectKey
+          ? {
+              mediaId: current.bannerMediaId,
+              objectKey: current.bannerObjectKey,
+              slot: "banner" as const,
+            }
+          : null,
+      ];
+      for (const candidate of cleanup)
+        if (candidate)
+          await tx.outboxEvent.create({
+            data: {
+              id: candidate.mediaId,
+              topic: TEAM_IDENTITY_MEDIA_RECONCILE_TOPIC,
+              aggregateType: "TeamIdentityMedia",
+              aggregateId: teamId,
+              payload: { teamId, ...candidate },
+            },
+          });
+      return updated;
+    });
+  }
+
+  addPlayer(teamId: string, targetUserId: string) {
+    return this.db.teamPlayer.upsert({
+      where: { teamId_userId: { teamId, userId: targetUserId } },
+      create: { teamId, userId: targetUserId },
+      update: { leftAt: null, joinedAt: new Date(), active: true },
+    });
+  }
+
+  async removePlayer(teamId: string, targetUserId: string): Promise<number> {
+    return (
+      await this.db.teamPlayer.updateMany({
+        where: { teamId, userId: targetUserId, leftAt: null },
+        data: { leftAt: new Date(), active: false },
+      })
+    ).count;
+  }
+
+  async assignAssistant(
+    teamId: string,
+    targetUserId: string,
+    capabilities: readonly TeamCapabilityInput[],
+    coachUserId: string,
+  ): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await tx.teamPlayer.upsert({
+        where: { teamId_userId: { teamId, userId: targetUserId } },
+        create: { teamId, userId: targetUserId },
+        update: { leftAt: null, active: true },
+      });
+
+      const activeAssistant = await tx.teamResponsibilityAssignment.findFirst({
+        where: { teamId, userId: targetUserId, role: "ASSISTANT", revokedAt: null },
+        select: { id: true },
+      });
+      if (!activeAssistant) {
+        await tx.teamResponsibilityAssignment.create({
+          data: { teamId, userId: targetUserId, role: "ASSISTANT" },
+        });
+      }
+
+      await tx.teamCapabilityGrant.updateMany({
+        where: { teamId, userId: targetUserId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      for (const capability of capabilities) {
+        await tx.teamCapabilityGrant.upsert({
+          where: { teamId_userId_capability: { teamId, userId: targetUserId, capability } },
+          create: {
+            teamId,
+            userId: targetUserId,
+            capability,
+            grantedBy: coachUserId,
+          },
+          update: {
+            revokedAt: null,
+            grantedBy: coachUserId,
+          },
+        });
+      }
+    });
+  }
+
+  async revokeAssistant(teamId: string, targetUserId: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await tx.teamResponsibilityAssignment.updateMany({
+        where: { teamId, userId: targetUserId, role: "ASSISTANT", revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await tx.teamCapabilityGrant.updateMany({
+        where: { teamId, userId: targetUserId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    });
+  }
+
+  async listActivePlayerIds(teamId: string): Promise<string[]> {
+    const rows = await this.db.teamPlayer.findMany({
+      where: { teamId, leftAt: null, active: true },
       select: { id: true },
     });
     return rows.map((row) => row.id);
   }
 
-  async create(userId: string, input: TeamCreateInput) {
-    try {
-      return await this.db.team.create({
-        data: {
-          communityId: input.communityId,
-          createdByUserId: userId,
-          name: input.name,
-          city: input.city || null,
-          houma: input.houma || null,
-          badgeUrl: input.badgeUrl || null,
-          isPublic: input.isPublic,
-          acceptingChallenges: input.acceptingChallenges,
-        },
-        select: publicTeamSelect,
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        throw new AppError(409, 'TEAM_ALREADY_EXISTS', 'This community already has a team for v1.');
-      }
-      throw error;
-    }
-  }
-
-  update(teamId: string, input: TeamUpdateInput) {
-    return this.db.team.update({
-      where: { id: teamId },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.city !== undefined ? { city: input.city || null } : {}),
-        ...(input.houma !== undefined ? { houma: input.houma || null } : {}),
-        ...(input.badgeUrl !== undefined ? { badgeUrl: input.badgeUrl || null } : {}),
-        ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
-        ...(input.acceptingChallenges !== undefined
-          ? { acceptingChallenges: input.acceptingChallenges }
-          : {}),
-      },
-      select: publicTeamSelect,
+  getCurrentLineup(teamId: string) {
+    return this.db.teamLineup.findFirst({
+      where: { teamId, isCurrent: true, active: true },
+      select: lineupSelect,
     });
   }
 
-  addPlayer(teamId: string, input: TeamPlayerCreateInput) {
-    return this.db.teamPlayer.create({
-      data: {
-        teamId,
-        userId: input.userId || null,
-        displayName: input.displayName,
-        shirtNumber: input.shirtNumber ?? null,
-        position: input.position ?? null,
-        photoUrl: input.photoUrl || null,
-      },
-    });
-  }
-
-  createLineup(userId: string, teamId: string, input: TeamLineupCreateInput) {
+  async saveCurrentLineup(userId: string, teamId: string, input: TeamLineupInput) {
     return this.db.$transaction(async (tx) => {
-      await validateLineupInput(tx, teamId, input);
-      if (input.isCurrent) {
-        await tx.teamLineup.updateMany({
-          where: { teamId, deletedAt: null },
-          data: { isCurrent: false },
+      const current = await tx.teamLineup.findFirst({
+        where: { teamId, isCurrent: true, active: true },
+        select: { id: true, published: true },
+      });
+
+      const updateExisting = current && (!current.published || input.published);
+      if (updateExisting) {
+        await tx.teamLineupSlot.deleteMany({ where: { lineupId: current.id } });
+        return tx.teamLineup.update({
+          where: { id: current.id },
+          data: {
+            name: input.name,
+            formation: input.formation,
+            matchFormat: input.matchFormat,
+            published: input.published,
+            slots: { create: lineupSlots(input) },
+          },
+          select: lineupSelect,
         });
       }
+
+      if (current) {
+        await tx.teamLineup.update({ where: { id: current.id }, data: { isCurrent: false } });
+      }
+
       return tx.teamLineup.create({
         data: {
           teamId,
+          name: input.name,
+          formation: input.formation,
+          matchFormat: input.matchFormat,
+          published: input.published,
+          isCurrent: true,
           createdByUserId: userId,
-          name: input.name,
-          formation: input.formation,
-          matchFormat: input.matchFormat,
-          isCurrent: input.isCurrent,
-          isPublished: input.isPublished,
-          slots: {
-            create: input.slots.map((slot) => ({
-              playerId: slot.playerId || null,
-              role: slot.role,
-              x: slot.x,
-              y: slot.y,
-              isStarter: slot.isStarter,
-              sortOrder: slot.sortOrder,
-            })),
-          },
+          slots: { create: lineupSlots(input) },
         },
         select: lineupSelect,
       });
     });
   }
 
-  updateLineup(userId: string, teamId: string, lineupId: string, input: TeamLineupUpdateInput) {
+  createChallenge(userId: string, input: TeamChallengeCreateInput) {
+    return this.db.teamChallenge.create({
+      data: {
+        challengerTeamId: input.challengerTeamId,
+        challengedTeamId: input.challengedTeamId,
+        format: input.format,
+        proposedAt: input.proposedAt ? new Date(input.proposedAt) : null,
+        proposedEndsAt: input.proposedEndsAt ? new Date(input.proposedEndsAt) : null,
+        placeId: input.placeId ?? null,
+        venueName: input.placeId ? null : (input.venueName ?? null),
+        address: input.placeId ? null : (input.address ?? null),
+        createdByUserId: userId,
+        ...(input.message !== undefined ? { message: input.message } : {}),
+      },
+      include: { challengerTeam: true, challengedTeam: true, place: { select: gamePlaceSelect } },
+    });
+  }
+
+  getChallenge(challengeId: string) {
+    return this.db.teamChallenge.findUnique({
+      where: { id: challengeId },
+      select: { id: true, challengerTeamId: true, challengedTeamId: true, status: true },
+    });
+  }
+
+  getChallengeForUser(challengeId: string, userId: string) {
+    return this.db.teamChallenge.findFirst({
+      where: { id: challengeId, OR: this.challengeViewFilters(userId) },
+      include: {
+        challengerTeam: true,
+        challengedTeam: true,
+        place: { select: gamePlaceSelect },
+        game: { include: { place: { select: gamePlaceSelect } } },
+      },
+    });
+  }
+
+  listIncoming(userId: string, limit: number) {
+    return this.db.teamChallenge.findMany({
+      where: {
+        challengedTeam: { OR: this.capabilityTeamFilters(userId, "RESPOND_TO_CHALLENGE") },
+      },
+      include: {
+        challengerTeam: true,
+        challengedTeam: true,
+        place: { select: gamePlaceSelect },
+        game: { include: { place: { select: gamePlaceSelect } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+  }
+
+  listOutgoing(userId: string, limit: number) {
+    return this.db.teamChallenge.findMany({
+      where: {
+        OR: [
+          { challengerTeam: { OR: this.capabilityTeamFilters(userId, "CREATE_CHALLENGE") } },
+          {
+            status: "ACCEPTED",
+            challengerTeam: { OR: this.capabilityTeamFilters(userId, "RESPOND_TO_CHALLENGE") },
+          },
+        ],
+      },
+      include: {
+        challengerTeam: true,
+        challengedTeam: true,
+        place: { select: gamePlaceSelect },
+        game: { include: { place: { select: gamePlaceSelect } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+  }
+
+  async acceptChallenge(challengeId: string) {
     return this.db.$transaction(async (tx) => {
-      const existing = await tx.teamLineup.findFirst({
-        where: { id: lineupId, teamId, deletedAt: null },
-        select: { id: true },
-      });
-      if (!existing) throw new AppError(404, 'TEAM_LINEUP_NOT_FOUND', 'Team lineup not found.');
-
-      await validateLineupInput(tx, teamId, input);
-      if (input.isCurrent) {
-        await tx.teamLineup.updateMany({
-          where: { teamId, id: { not: lineupId }, deletedAt: null },
-          data: { isCurrent: false },
-        });
-      }
-      await tx.teamLineupSlot.deleteMany({ where: { lineupId } });
-      return tx.teamLineup.update({
-        where: { id: lineupId },
-        data: {
-          name: input.name,
-          formation: input.formation,
-          matchFormat: input.matchFormat,
-          isCurrent: input.isCurrent,
-          isPublished: input.isPublished,
-          slots: {
-            create: input.slots.map((slot) => ({
-              playerId: slot.playerId || null,
-              role: slot.role,
-              x: slot.x,
-              y: slot.y,
-              isStarter: slot.isStarter,
-              sortOrder: slot.sortOrder,
-            })),
-          },
-        },
-        select: lineupSelect,
-      });
-    });
-  }
-
-  async createChallenge(userId: string, input: TeamChallengeCreateInput) {
-    return this.db.$transaction(
-      async (tx) => {
-        const [challenger, challenged] = await Promise.all([
-          tx.team.findFirst({ where: { id: input.challengerTeamId, deletedAt: null } }),
-          tx.team.findFirst({ where: { id: input.challengedTeamId, deletedAt: null } }),
-        ]);
-        if (!challenger || !challenged) {
-          throw new AppError(404, 'TEAM_NOT_FOUND', 'One of the teams was not found.');
-        }
-        if (
-          challenged.status !== 'ACTIVE' ||
-          !challenged.isPublic ||
-          !challenged.acceptingChallenges
-        ) {
-          throw new AppError(
-            409,
-            'TEAM_NOT_ACCEPTING_CHALLENGES',
-            'This team is not accepting challenges.',
-          );
-        }
-        const duplicate = await tx.teamChallenge.findFirst({
-          where: {
-            status: 'PENDING',
-            OR: [
-              { challengerTeamId: challenger.id, challengedTeamId: challenged.id },
-              { challengerTeamId: challenged.id, challengedTeamId: challenger.id },
-            ],
-          },
-          select: { id: true },
-        });
-        if (duplicate) {
-          throw new AppError(
-            409,
-            'TEAM_CHALLENGE_PENDING_EXISTS',
-            'A pending challenge already exists between these teams.',
-          );
-        }
-        return tx.teamChallenge.create({
-          data: {
-            challengerTeamId: challenger.id,
-            challengedTeamId: challenged.id,
-            proposedByCommunityId: challenger.communityId,
-            challengedCommunityId: challenged.communityId,
-            proposedStartsAt: input.proposedStartsAt || null,
-            proposedVenue: input.proposedVenue || null,
-            proposedFormat: input.proposedFormat || null,
-            message: input.message || null,
-          },
-          include: challengeInclude,
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
-  }
-
-  listIncomingChallenges(teamIds: string[], limit: number) {
-    if (!teamIds.length) return Promise.resolve({ items: [] });
-    return this.db.teamChallenge
-      .findMany({
-        where: { challengedTeamId: { in: teamIds } },
-        include: challengeInclude,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: limit,
-      })
-      .then((items) => ({ items }));
-  }
-
-  listOutgoingChallenges(teamIds: string[], limit: number) {
-    if (!teamIds.length) return Promise.resolve({ items: [] });
-    return this.db.teamChallenge
-      .findMany({
-        where: { challengerTeamId: { in: teamIds } },
-        include: challengeInclude,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: limit,
-      })
-      .then((items) => ({ items }));
-  }
-
-  acceptChallenge(userId: string, challengeId: string, managedTeamIds: string[]) {
-    return this.db.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "TeamChallenge" WHERE id = ${challengeId} FOR UPDATE`;
-        const challenge = await tx.teamChallenge.findUnique({ where: { id: challengeId } });
-        if (!challenge) throw new AppError(404, 'TEAM_CHALLENGE_NOT_FOUND', 'Challenge not found.');
-        if (!managedTeamIds.includes(challenge.challengedTeamId)) {
-          throw new AppError(403, 'TEAM_CHALLENGE_ACCESS_DENIED', 'Not allowed for this team.');
-        }
-        if (challenge.status !== 'PENDING') {
-          throw new AppError(409, 'TEAM_CHALLENGE_CLOSED', 'This challenge is no longer pending.');
-        }
-        const updated = await tx.teamChallenge.update({
-          where: { id: challengeId },
-          data: { status: 'ACCEPTED', acceptedByUserId: userId, acceptedAt: new Date() },
-          include: challengeInclude,
-        });
-        await tx.teamGame.create({
-          data: {
+      const existing = await tx.teamChallenge.findUnique({ where: { id: challengeId } });
+      if (!existing) return null;
+      if (existing.status === "ACCEPTED") {
+        await tx.teamGame.upsert({
+          where: { challengeId },
+          create: {
             challengeId,
-            homeTeamId: challenge.challengerTeamId,
-            awayTeamId: challenge.challengedTeamId,
-            scheduledAt: challenge.proposedStartsAt,
-            venueName: challenge.proposedVenue,
-            matchFormat: challenge.proposedFormat,
-            status: challenge.proposedStartsAt ? 'CONFIRMED' : 'SCHEDULING',
+            homeTeamId: existing.challengerTeamId,
+            awayTeamId: existing.challengedTeamId,
+            scheduledAt: existing.proposedAt,
+            endsAt: existing.proposedEndsAt,
+            placeId: existing.placeId,
+            venueName: existing.venueName,
+            address: existing.address,
+            status: existing.proposedAt && existing.proposedEndsAt ? "CONFIRMED" : "SCHEDULING",
           },
+          update: {},
         });
-        return updated;
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
-  }
+        return existing;
+      }
+      if (existing.status !== "PENDING") return null;
 
-  declineChallenge(userId: string, challengeId: string, managedTeamIds: string[]) {
-    return this.closePendingChallenge(userId, challengeId, managedTeamIds, 'DECLINED');
-  }
+      const transitioned = await tx.teamChallenge.updateMany({
+        where: { id: challengeId, status: "PENDING" },
+        data: { status: "ACCEPTED" },
+      });
+      if (transitioned.count !== 1) {
+        const current = await tx.teamChallenge.findUnique({ where: { id: challengeId } });
+        if (current?.status !== "ACCEPTED") return null;
+        await tx.teamGame.upsert({
+          where: { challengeId },
+          create: {
+            challengeId,
+            homeTeamId: current.challengerTeamId,
+            awayTeamId: current.challengedTeamId,
+            scheduledAt: current.proposedAt,
+            endsAt: current.proposedEndsAt,
+            placeId: current.placeId,
+            venueName: current.venueName,
+            address: current.address,
+            status: current.proposedAt && current.proposedEndsAt ? "CONFIRMED" : "SCHEDULING",
+          },
+          update: {},
+        });
+        return current;
+      }
 
-  cancelChallenge(userId: string, challengeId: string, managedTeamIds: string[]) {
-    return this.closePendingChallenge(userId, challengeId, managedTeamIds, 'CANCELLED');
-  }
-
-  listGames(teamIds: string[], limit: number) {
-    if (!teamIds.length) return Promise.resolve({ items: [] });
-    return this.db.teamGame
-      .findMany({
-        where: { OR: [{ homeTeamId: { in: teamIds } }, { awayTeamId: { in: teamIds } }] },
-        include: {
-          homeTeam: { select: { id: true, name: true, badgeUrl: true } },
-          awayTeam: { select: { id: true, name: true, badgeUrl: true } },
-          challenge: true,
+      const challenge = await tx.teamChallenge.findUniqueOrThrow({ where: { id: challengeId } });
+      await tx.teamGame.upsert({
+        where: { challengeId },
+        create: {
+          challengeId: challenge.id,
+          homeTeamId: challenge.challengerTeamId,
+          awayTeamId: challenge.challengedTeamId,
+          scheduledAt: challenge.proposedAt,
+          endsAt: challenge.proposedEndsAt,
+          placeId: challenge.placeId,
+          venueName: challenge.venueName,
+          address: challenge.address,
+          status: challenge.proposedAt && challenge.proposedEndsAt ? "CONFIRMED" : "SCHEDULING",
         },
-        orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
-        take: limit,
-      })
-      .then((items) => ({ items }));
-  }
-
-  async listMessages(challengeId: string, managedTeamIds: string[]) {
-    const challenge = await this.db.teamChallenge.findUnique({ where: { id: challengeId } });
-    if (!challenge) throw new AppError(404, 'TEAM_CHALLENGE_NOT_FOUND', 'Challenge not found.');
-    if (
-      challenge.status !== 'ACCEPTED' ||
-      ![challenge.challengerTeamId, challenge.challengedTeamId].some((id) =>
-        managedTeamIds.includes(id),
-      )
-    ) {
-      throw new AppError(403, 'TEAM_CHALLENGE_ACCESS_DENIED', 'Not allowed for this challenge.');
-    }
-    const items = await this.db.teamChallengeMessage.findMany({
-      where: { challengeId, deletedAt: null },
-      include: { user: { select: { id: true, firstName: true, username: true } }, team: true },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 100,
+        update: {},
+      });
+      return challenge;
     });
-    return { items };
   }
 
-  async createMessage(
-    userId: string,
-    challengeId: string,
-    managedTeamIds: string[],
-    input: TeamChallengeMessageCreateInput,
-  ) {
-    const challenge = await this.db.teamChallenge.findUnique({ where: { id: challengeId } });
-    if (!challenge) throw new AppError(404, 'TEAM_CHALLENGE_NOT_FOUND', 'Challenge not found.');
-    if (challenge.status !== 'ACCEPTED') {
-      throw new AppError(
-        409,
-        'TEAM_CHALLENGE_MESSAGES_LOCKED',
-        'Messages are available after acceptance.',
-      );
+  async declineChallenge(challengeId: string) {
+    const transitioned = await this.db.teamChallenge.updateMany({
+      where: { id: challengeId, status: "PENDING" },
+      data: { status: "DECLINED" },
+    });
+    if (transitioned.count === 1) {
+      return this.db.teamChallenge.findUnique({ where: { id: challengeId } });
     }
-    const teamId = [challenge.challengerTeamId, challenge.challengedTeamId].find((id) =>
-      managedTeamIds.includes(id),
-    );
-    if (!teamId) {
-      throw new AppError(403, 'TEAM_CHALLENGE_ACCESS_DENIED', 'Not allowed for this challenge.');
+    const current = await this.db.teamChallenge.findUnique({ where: { id: challengeId } });
+    return current?.status === "DECLINED" ? current : null;
+  }
+
+  async cancelChallenge(challengeId: string) {
+    const transitioned = await this.db.teamChallenge.updateMany({
+      where: { id: challengeId, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
+    if (transitioned.count === 1) {
+      return this.db.teamChallenge.findUnique({ where: { id: challengeId } });
     }
+    const current = await this.db.teamChallenge.findUnique({ where: { id: challengeId } });
+    return current?.status === "CANCELLED" ? current : null;
+  }
+
+  listMessages(challengeId: string) {
+    return this.db.teamChallengeMessage.findMany({
+      where: { challengeId },
+      include: { author: { select: { presentation: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  createMessage(challengeId: string, userId: string, body: string) {
     return this.db.teamChallengeMessage.create({
-      data: { challengeId, teamId, userId, body: input.body },
+      data: { challengeId, authorUserId: userId, body },
     });
   }
 
-  private closePendingChallenge(
-    userId: string,
-    challengeId: string,
-    managedTeamIds: string[],
-    status: 'DECLINED' | 'CANCELLED',
-  ) {
-    return this.db.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "TeamChallenge" WHERE id = ${challengeId} FOR UPDATE`;
-        const challenge = await tx.teamChallenge.findUnique({ where: { id: challengeId } });
-        if (!challenge) throw new AppError(404, 'TEAM_CHALLENGE_NOT_FOUND', 'Challenge not found.');
-        const requiredTeamId =
-          status === 'DECLINED' ? challenge.challengedTeamId : challenge.challengerTeamId;
-        if (!managedTeamIds.includes(requiredTeamId)) {
-          throw new AppError(403, 'TEAM_CHALLENGE_ACCESS_DENIED', 'Not allowed for this team.');
-        }
-        if (challenge.status !== 'PENDING') {
-          throw new AppError(409, 'TEAM_CHALLENGE_CLOSED', 'This challenge is no longer pending.');
-        }
-        return tx.teamChallenge.update({
-          where: { id: challengeId },
-          data:
-            status === 'DECLINED'
-              ? { status, declinedByUserId: userId, declinedAt: new Date() }
-              : { status, cancelledByUserId: userId, cancelledAt: new Date() },
-          include: challengeInclude,
-        });
+  listGames(userId: string, limit: number) {
+    return this.db.teamGame.findMany({
+      where: {
+        OR: [
+          { homeTeam: { OR: this.managedTeamFilters(userId) } },
+          { awayTeam: { OR: this.managedTeamFilters(userId) } },
+        ],
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+      include: {
+        homeTeam: true,
+        awayTeam: true,
+        place: { select: gamePlaceSelect },
+        challenge: true,
+      },
+      orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
+      take: limit,
+    });
+  }
+
+  getGame(gameId: string, userId: string) {
+    return this.db.teamGame.findFirst({
+      where: {
+        id: gameId,
+        OR: [
+          { homeTeam: { OR: this.managedTeamFilters(userId) } },
+          { awayTeam: { OR: this.managedTeamFilters(userId) } },
+        ],
+      },
+      include: {
+        homeTeam: true,
+        awayTeam: true,
+        place: { select: gamePlaceSelect },
+        challenge: true,
+      },
+    });
+  }
+
+  private managedTeamFilters(userId: string): Prisma.TeamWhereInput[] {
+    return [
+      { responsibilities: { some: { userId, revokedAt: null } } },
+      {
+        community: {
+          memberships: { some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } } },
+        },
+      },
+    ];
+  }
+
+  private capabilityTeamFilters(
+    userId: string,
+    capability: TeamCapabilityInput,
+  ): Prisma.TeamWhereInput[] {
+    return [
+      { responsibilities: { some: { userId, role: "COACH", revokedAt: null } } },
+      {
+        AND: [
+          { responsibilities: { some: { userId, role: "ASSISTANT", revokedAt: null } } },
+          { capabilityGrants: { some: { userId, capability, revokedAt: null } } },
+        ],
+      },
+      {
+        community: {
+          memberships: { some: { userId, leftAt: null, role: { in: ["FOUNDER", "COACH"] } } },
+        },
+      },
+    ];
+  }
+
+  private challengeViewFilters(userId: string): Prisma.TeamChallengeWhereInput[] {
+    return [
+      { challengerTeam: { OR: this.capabilityTeamFilters(userId, "CREATE_CHALLENGE") } },
+      { challengedTeam: { OR: this.capabilityTeamFilters(userId, "RESPOND_TO_CHALLENGE") } },
+      {
+        status: "ACCEPTED",
+        challengerTeam: { OR: this.capabilityTeamFilters(userId, "RESPOND_TO_CHALLENGE") },
+      },
+    ];
   }
 }

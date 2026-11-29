@@ -1,142 +1,308 @@
-import { WHISTLE_DAILY_LIMIT } from '@hooma/contracts';
-import { AppError } from '../../../http/errors/app-error.js';
+import { randomUUID } from "node:crypto";
+import { AppError } from "../../../http/errors/app-error.js";
+import type { AthletesMemberContentAuthorizer } from "../../athletes/application/athletes-content-authorizer.js";
+import type { CommunityMemberAuthorizer } from "../../communities/application/community-member.authorizer.js";
+import type { EventMemberContentAuthorizer } from "../../events/application/event-member-content.authorizer.js";
+import type { GamerDirectWhistleContextResolver } from "../../gamers/application/gamer-direct-whistle-context.resolver.js";
+import type { CanonicalUserReader } from "../../identity/application/canonical-user.reader.js";
+import type { WhistleNotificationNotifier } from "../../notifications/application/whistle-notification.notifier.js";
+import type { RideWhistleAccessAuthorizer } from "../../rides/application/ride-whistle-access.authorizer.js";
 import type {
-  WhistleListResult,
-  WhistleQuotaResult,
-  WhistleSendResult,
-  WhistleStore,
-} from './whistle-store.js';
-import { WhistleStoreCorruptError, WhistleStoreUnavailableError } from './whistle-store.js';
-import { getWhistleUtcDayWindow, type WhistleUtcDayWindow } from '../domain/utc-day.js';
+  WhistleContextType,
+  WhistleListCursor,
+  WhistleMetadataRecord,
+  WhistleRepository,
+} from "./whistle.repository.js";
+import type { WhistleTransientStore } from "./whistle.store.js";
 
-interface CommunityMembershipGate {
-  requireMembership(userId: string, communityId: string): Promise<unknown>;
+const DAILY_LIMIT = 11;
+const LIST_PAGE_SIZE = 100;
+
+function graphemeCount(value: string): number {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(segmenter.segment(value)).length;
 }
 
-interface IdentityPresentationReader {
-  getMe(userId: string): Promise<unknown>;
+function dayKey(now: Date): string {
+  return now.toISOString().slice(0, 10);
 }
 
-function unavailable(cause?: unknown) {
-  return new AppError(503, 'WHISTLE_UNAVAILABLE', 'Whistle is temporarily unavailable.', {
-    retryable: true,
-    ...(cause instanceof Error ? { cause: cause.name } : {}),
-  });
+function encodeListCursor(row: WhistleMetadataRecord): string {
+  return Buffer.from(JSON.stringify([row.createdAt.toISOString(), row.id])).toString("base64url");
 }
 
-function requirePresentation(value: unknown) {
-  if (!value || typeof value !== 'object') throw unavailable();
-  const presentation = value as Record<string, unknown>;
-  const displayName = presentation.effectiveDisplayName;
-  const photoUrl = presentation.effectivePhotoUrl;
-  if (typeof displayName !== 'string' || !displayName.trim()) throw unavailable();
-  if (photoUrl !== null && photoUrl !== undefined && typeof photoUrl !== 'string') {
-    throw unavailable();
+function decodeListCursor(value: string | undefined): WhistleListCursor | undefined {
+  if (!value) return undefined;
+  try {
+    const decoded: unknown = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+    if (
+      !Array.isArray(decoded) ||
+      decoded.length !== 2 ||
+      typeof decoded[0] !== "string" ||
+      typeof decoded[1] !== "string" ||
+      !decoded[1]
+    ) {
+      throw new Error("invalid cursor payload");
+    }
+    const createdAt = new Date(decoded[0]);
+    if (Number.isNaN(createdAt.valueOf())) throw new Error("invalid cursor timestamp");
+    return { createdAt, id: decoded[1] };
+  } catch {
+    throw new AppError(400, "WHISTLE_CURSOR_INVALID", "Whistle history cursor is invalid");
   }
-  return {
-    displayName,
-    photoUrl: typeof photoUrl === 'string' && photoUrl.trim() ? photoUrl : null,
-  };
 }
 
-function feedResponse(
-  window: WhistleUtcDayWindow,
-  feed: Extract<WhistleListResult, { kind: 'ok' }>,
-  quota: Extract<WhistleQuotaResult, { kind: 'ok' }>,
-) {
-  return {
-    day: window.day,
-    dailyLimit: WHISTLE_DAILY_LIMIT,
-    remaining: quota.quota.remaining,
-    resetAt: window.resetsAt.toISOString(),
-    items: feed.items,
-  } as const;
+export function nextUtcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 }
 
-function sendResponse(
-  window: WhistleUtcDayWindow,
-  result: Extract<WhistleSendResult, { kind: 'accepted' }>,
-) {
-  return {
-    day: window.day,
-    dailyLimit: WHISTLE_DAILY_LIMIT,
-    remaining: result.quota.remaining,
-    resetAt: window.resetsAt.toISOString(),
-    item: result.item,
-  } as const;
-}
+type ContextAuthorization = { readonly notificationRecipientUserId?: string };
+
+export type WhistleListItem = {
+  id: string;
+  authorUserId: string;
+  body: string;
+  createdAt: string;
+  expiresAt: string;
+  author: WhistleMetadataRecord["author"];
+};
+
+export type WhistleListResult = {
+  items: WhistleListItem[];
+  remainingToday: number;
+  resetsAt: string;
+  nextCursor: string | null;
+};
 
 export class WhistleService {
   constructor(
-    private readonly store: WhistleStore,
-    private readonly communities: CommunityMembershipGate,
-    private readonly identity: IdentityPresentationReader,
+    private readonly repository: WhistleRepository,
+    private readonly transientStore: WhistleTransientStore,
+    private readonly communities: CommunityMemberAuthorizer,
+    private readonly events: EventMemberContentAuthorizer,
+    private readonly gamers: GamerDirectWhistleContextResolver,
+    private readonly users: CanonicalUserReader,
+    private readonly athletes: AthletesMemberContentAuthorizer,
+    private readonly rides?: RideWhistleAccessAuthorizer,
+    private readonly notifications?: WhistleNotificationNotifier,
   ) {}
 
-  async listCommunity(userId: string, communityId: string) {
-    await this.communities.requireMembership(userId, communityId);
-
-    try {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const window = getWhistleUtcDayWindow();
-        const [feed, quota] = await Promise.all([
-          this.store.list({ kind: 'community', id: communityId }, window),
-          this.store.quota(userId, window),
-        ]);
-        if (feed.kind === 'stale_window' || quota.kind === 'stale_window') continue;
-        return feedResponse(window, feed, quota);
-      }
-    } catch (error) {
-      if (
-        error instanceof WhistleStoreUnavailableError ||
-        error instanceof WhistleStoreCorruptError
-      ) {
-        throw unavailable(error);
-      }
-      throw error;
+  private async authorizeContext(
+    userId: string,
+    contextType: WhistleContextType,
+    contextId: string,
+    action: "read" | "post",
+  ): Promise<ContextAuthorization> {
+    if (contextType === "COMMUNITY") {
+      await this.communities.requireMember(contextId, userId);
+      return {};
     }
-
-    throw unavailable();
+    if (contextType === "EVENT") {
+      await this.events.requireMemberContent(userId, contextId);
+      return {};
+    }
+    if (contextType === "ATHLETES") {
+      await this.athletes.requireMemberContent(userId, contextId);
+      return {};
+    }
+    if (contextType === "RIDE") {
+      if (!this.rides) {
+        throw new AppError(
+          409,
+          "WHISTLE_CONTEXT_NOT_ENABLED",
+          "RIDE Whistle context is not enabled yet",
+        );
+      }
+      const authorization =
+        action === "post"
+          ? await this.rides.requireWhistlePost(userId, contextId)
+          : await this.rides.requireWhistleRead(userId, contextId);
+      return { notificationRecipientUserId: authorization.ownerUserId };
+    }
+    throw new AppError(
+      409,
+      "WHISTLE_CONTEXT_NOT_ENABLED",
+      `${contextType} Whistle context is not enabled yet`,
+    );
   }
 
-  async postCommunity(userId: string, communityId: string, body: string) {
-    await this.communities.requireMembership(userId, communityId);
-    const presentation = requirePresentation(await this.identity.getMe(userId));
+  async list(
+    userId: string,
+    contextType: WhistleContextType,
+    contextId: string,
+    cursor?: string,
+  ): Promise<WhistleListResult> {
+    await this.authorizeContext(userId, contextType, contextId, "read");
+    return this.listAuthorized(userId, contextType, contextId, cursor);
+  }
 
-    try {
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const window = getWhistleUtcDayWindow();
-        const result = await this.store.send({
-          window,
-          scope: { kind: 'community', id: communityId },
-          author: {
-            userId,
-            displayName: presentation.displayName,
-            photoUrl: presentation.photoUrl,
+  async create(
+    userId: string,
+    contextType: WhistleContextType,
+    contextId: string,
+    rawBody: string,
+  ) {
+    const authorization = await this.authorizeContext(userId, contextType, contextId, "post");
+    return this.createAuthorized(
+      userId,
+      contextType,
+      contextId,
+      rawBody,
+      authorization.notificationRecipientUserId
+        ? { recipientUserId: authorization.notificationRecipientUserId }
+        : {},
+    );
+  }
+
+  async listDirectGamer(userId: string, otherProfileId: string, cursor?: string) {
+    const contextId = await this.gamers.resolveDirectWhistleContext(userId, otherProfileId);
+    return this.listAuthorized(userId, "GAMER_DIRECT", contextId, cursor);
+  }
+
+  async createDirectGamer(userId: string, otherProfileId: string, rawBody: string) {
+    const contextId = await this.gamers.resolveDirectWhistleContext(userId, otherProfileId);
+    return this.createAuthorized(userId, "GAMER_DIRECT", contextId, rawBody);
+  }
+
+  async listDirectUser(userId: string, targetUsername: string, cursor?: string) {
+    const directContext = await this.resolveDirectUserContext(userId, targetUsername);
+    return this.listAuthorized(userId, "USER_DIRECT", directContext.contextId, cursor);
+  }
+
+  async createDirectUser(userId: string, targetUsername: string, rawBody: string) {
+    const directContext = await this.resolveDirectUserContext(userId, targetUsername);
+    return this.createAuthorized(userId, "USER_DIRECT", directContext.contextId, rawBody, {
+      recipientUserId: directContext.targetUserId,
+    });
+  }
+
+  private async resolveDirectUserContext(
+    userId: string,
+    targetUsername: string,
+  ): Promise<{ contextId: string; targetUserId: string }> {
+    const targetUserId = await this.users.findUserIdByUsername(targetUsername);
+    if (!targetUserId) {
+      throw new AppError(404, "USER_NOT_FOUND", "User not found");
+    }
+    if (targetUserId === userId) {
+      throw new AppError(400, "USER_WHISTLE_SELF_FORBIDDEN", "You cannot Whistle yourself");
+    }
+    return { contextId: [userId, targetUserId].sort().join(":"), targetUserId };
+  }
+
+  private async listAuthorized(
+    userId: string,
+    contextType: WhistleContextType,
+    contextId: string,
+    encodedCursor?: string,
+  ): Promise<WhistleListResult> {
+    const now = new Date();
+    const resetsAt = nextUtcMidnight(now);
+    const cursor = decodeListCursor(encodedCursor);
+    const rows = await this.repository.listActive(
+      contextType,
+      contextId,
+      now,
+      LIST_PAGE_SIZE + 1,
+      cursor,
+    );
+    const hasMore = rows.length > LIST_PAGE_SIZE;
+    const pageRows = rows.slice(0, LIST_PAGE_SIZE);
+    const [bodies, used] = await Promise.all([
+      this.transientStore.getBodies(pageRows.map((row) => row.id)),
+      this.repository.quotaUsed(userId, dayKey(now)),
+    ]);
+
+    return {
+      items: pageRows.flatMap((row) => {
+        const body = bodies.get(row.id);
+        if (body === undefined) return [];
+        return [
+          {
+            id: row.id,
+            authorUserId: row.authorUserId,
+            body,
+            createdAt: row.createdAt.toISOString(),
+            expiresAt: row.expiresAt.toISOString(),
+            author: row.author,
           },
-          body,
-        });
-        if (result.kind === 'stale_window') continue;
-        if (result.kind === 'limit_reached') {
-          throw new AppError(429, 'WHISTLE_DAILY_LIMIT_REACHED', 'Daily Whistle limit reached.', {
-            dailyLimit: WHISTLE_DAILY_LIMIT,
-            remaining: result.quota.remaining,
-            resetAt: window.resetsAt.toISOString(),
-          });
-        }
-        return sendResponse(window, result);
-      }
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      if (
-        error instanceof WhistleStoreUnavailableError ||
-        error instanceof WhistleStoreCorruptError
-      ) {
-        throw unavailable(error);
-      }
-      throw error;
+        ];
+      }),
+      remainingToday: Math.max(0, DAILY_LIMIT - used),
+      resetsAt: resetsAt.toISOString(),
+      nextCursor:
+        hasMore && pageRows.length ? encodeListCursor(pageRows[pageRows.length - 1]!) : null,
+    };
+  }
+
+  private async createAuthorized(
+    userId: string,
+    contextType: WhistleContextType,
+    contextId: string,
+    rawBody: string,
+    notification: { readonly recipientUserId?: string } = {},
+  ) {
+    const body = rawBody.trim();
+    const graphemes = graphemeCount(body);
+    if (graphemes < 1) throw new AppError(400, "WHISTLE_EMPTY", "Whistle cannot be empty");
+    if (graphemes > 33) {
+      throw new AppError(400, "WHISTLE_TOO_LONG", "Whistle is limited to 33 graphemes");
     }
 
-    throw unavailable();
+    const now = new Date();
+    const expiresAt = nextUtcMidnight(now);
+    const expiresInMilliseconds = expiresAt.getTime() - now.getTime();
+    const id = randomUUID();
+
+    await this.transientStore.putBody(id, body, expiresInMilliseconds);
+    try {
+      const metadata = await this.repository.createWithDailyQuota({
+        id,
+        authorUserId: userId,
+        contextType,
+        contextId,
+        createdAt: now,
+        expiresAt,
+        dayKey: dayKey(now),
+        dailyLimit: DAILY_LIMIT,
+      });
+      if (!metadata) {
+        await this.transientStore.deleteBody(id);
+        throw new AppError(429, "WHISTLE_DAILY_LIMIT", "Daily Whistle limit reached");
+      }
+      const used = await this.repository.quotaUsed(userId, dayKey(now));
+      const result = {
+        whistle: {
+          id: metadata.id,
+          authorUserId: metadata.authorUserId,
+          body,
+          createdAt: metadata.createdAt.toISOString(),
+          expiresAt: metadata.expiresAt.toISOString(),
+          author: metadata.author,
+        },
+        remainingToday: Math.max(0, DAILY_LIMIT - used),
+        resetsAt: expiresAt.toISOString(),
+      };
+      if (
+        notification.recipientUserId &&
+        this.notifications &&
+        (contextType === "RIDE" || contextType === "USER_DIRECT")
+      ) {
+        await this.notifications.notifyWhistle({
+          recipientUserId: notification.recipientUserId,
+          actorUserId: userId,
+          contextType,
+          contextId,
+          whistleId: metadata.id,
+          createdAt: metadata.createdAt,
+        });
+      }
+      return result;
+    } catch (error) {
+      await this.transientStore.deleteBody(id).catch(() => undefined);
+      throw error;
+    }
   }
 }
+
+export const WHISTLE_DAILY_LIMIT = DAILY_LIMIT;

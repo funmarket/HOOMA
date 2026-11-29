@@ -1,0 +1,20 @@
+enum WatchCulturalCategory {
+  MUSIC
+  CONCERT
+  COMEDY
+  ART
+  SCREENING
+  FOOD
+  COMMUNITY
+  OTHER
+}
+
+model WatchCulturalEventDetails {
+  eventId             String                @id
+  culturalCategory    WatchCulturalCategory
+  imageUrl            String?
+  posterMediaId       String?               @unique
+  posterObjectKey     String?
+  posterContentType   String?
+  posterSizeBytes     Int?
+}

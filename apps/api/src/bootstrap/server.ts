@@ -1,30 +1,50 @@
-import { env } from '../config/env.js';
-import { buildContainer } from './container.js';
-import { buildApp } from './app.js';
+import { loadApiConfig } from "@hooma/config";
+import { disconnectDatabase } from "@hooma/database";
+import { setTelegramChatMenuButton } from "../infrastructure/telegram/bot-api.js";
+import { createApp } from "./app.js";
+import { createContainer } from "./container.js";
 
-const container = buildContainer();
-const app = buildApp(container);
-const server = app.listen(env.PORT, () => {
-  console.log(`HOOMA API listening on :${env.PORT}`);
+const config = loadApiConfig();
+const container = createContainer(config);
+const ownerBootstrap = await container.platformAdminService.bootstrapConfiguredOwner(
+  config.PLATFORM_ADMIN_BOOTSTRAP_TELEGRAM_USER_ID,
+);
+if (ownerBootstrap.status === "pending") {
+  console.log("Configured platform owner has not activated a HOOMA Telegram account yet.");
+} else if (ownerBootstrap.status === "ready") {
+  console.log("Configured platform owner authority reconciled.");
+}
 
-  if (env.APP_BASE_URL) {
-    const telegramWebAppUrl = `${env.APP_BASE_URL.replace(/\/$/, '')}/telegram`;
-    void container.telegram
-      .setChatMenuButton(telegramWebAppUrl)
+const app = createApp(config, container);
+// The standalone API process uses PORT when supplied and API_PORT otherwise.
+const listenPort = config.PORT ?? config.API_PORT;
+const server = app.listen(listenPort, "0.0.0.0", () => {
+  console.log(`HOOMA API listening on ${listenPort}`);
+
+  if (config.TELEGRAM_CONFIGURE_MENU && config.TELEGRAM_BOT_TOKEN) {
+    const telegramWebAppUrl = `${config.WEB_ORIGIN.replace(/\/$/, "")}/telegram`;
+    void setTelegramChatMenuButton(config.TELEGRAM_BOT_TOKEN, telegramWebAppUrl)
       .then(() => console.log(`Telegram Web App menu configured for ${telegramWebAppUrl}`))
-      .catch((error) => {
-        console.error('Telegram Web App menu configuration failed', error);
+      .catch((error: unknown) => {
+        console.error("Telegram Web App menu configuration failed", error);
       });
   }
 });
 
-async function shutdown(signal: string) {
-  console.log(`HOOMA API received ${signal}; shutting down.`);
-  server.close(async () => {
-    await Promise.allSettled([container.redis.close(), container.db.$disconnect()]);
-    process.exit(0);
+let shuttingDown = false;
+
+function shutdown(signal: NodeJS.Signals) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; shutting down API.`);
+  server.close((error) => {
+    if (error) console.error(error);
+    container.redis.close();
+    void disconnectDatabase().finally(() => {
+      process.exitCode = error ? 1 : 0;
+    });
   });
-  setTimeout(() => process.exit(1), 10_000).unref();
 }
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
-process.on('SIGINT', () => void shutdown('SIGINT'));
+
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

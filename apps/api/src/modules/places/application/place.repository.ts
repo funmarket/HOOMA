@@ -1,0 +1,73 @@
+import type {
+  ManagedPlaceSummary,
+  PlaceOwnershipClaimInput,
+  PlaceOwnershipReviewQueueItem,
+  PlaceReviewQueueItem,
+  PlaceSuggestionInput,
+  PlaceSuggestionResult,
+  PlaceUpdateInput,
+  PublicPlaceImage,
+  PublicPlaceSummary,
+} from "@hooma/contracts/places";
+
+export interface PlaceImageRecord extends PublicPlaceImage {
+  readonly objectKey: string | null;
+}
+
+export interface PlaceModerationDecision {
+  readonly decision: "APPROVE" | "REJECT";
+  readonly note?: string | null;
+}
+
+export interface PlaceRepository {
+  listPublic(): Promise<readonly PublicPlaceSummary[]>;
+  suggest(userId: string, input: PlaceSuggestionInput): Promise<PlaceSuggestionResult>;
+  getApproved(placeId: string): Promise<PublicPlaceSummary | null>;
+  getManaged(placeId: string): Promise<ManagedPlaceSummary | null>;
+  canManage(placeId: string, userId: string): Promise<boolean>;
+  update(placeId: string, input: PlaceUpdateInput): Promise<ManagedPlaceSummary>;
+  archive(placeId: string): Promise<void>;
+  hasVerifiedOwnership(placeId: string, userId: string): Promise<boolean>;
+  canManageOwnerMedia(placeId: string, userId: string): Promise<boolean>;
+  getImage(placeId: string, imageId: string): Promise<PlaceImageRecord | null>;
+  addImage(
+    placeId: string,
+    imageId: string,
+    imageUrl: string,
+    maxImages: number,
+  ): Promise<PublicPlaceImage>;
+  prepareImageUpload(placeId: string, imageId: string, objectKey: string): Promise<void>;
+  addPreparedImage(
+    placeId: string,
+    imageId: string,
+    objectKey: string,
+    maxImages: number,
+  ): Promise<PublicPlaceImage>;
+  replaceImage(
+    placeId: string,
+    previousImageId: string,
+    nextImageId: string,
+    nextImageUrl: string,
+    nextObjectKey: string | null,
+    prepared: boolean,
+  ): Promise<PublicPlaceImage>;
+  deleteImage(placeId: string, imageId: string): Promise<PublicPlaceImage | null>;
+  reorderImages(placeId: string, imageIds: readonly string[]): Promise<readonly PublicPlaceImage[]>;
+  claimOwnership(
+    userId: string,
+    placeId: string,
+    input: PlaceOwnershipClaimInput,
+  ): Promise<{ id: string; status: string }>;
+  pendingPlaces(): Promise<readonly PlaceReviewQueueItem[]>;
+  pendingOwnershipClaims(): Promise<readonly PlaceOwnershipReviewQueueItem[]>;
+  reviewPlace(
+    actorUserId: string,
+    placeId: string,
+    input: PlaceModerationDecision,
+  ): Promise<boolean>;
+  reviewOwnershipClaim(
+    actorUserId: string,
+    claimId: string,
+    input: PlaceModerationDecision,
+  ): Promise<boolean>;
+}

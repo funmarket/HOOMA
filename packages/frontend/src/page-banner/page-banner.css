@@ -1,0 +1,82 @@
+.page-banner {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  color: var(--text-primary, #f7f7f7);
+}
+
+.page-banner__frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #050605;
+}
+
+.page-banner__link,
+.page-banner__image {
+  display: block;
+  width: 100%;
+}
+
+.page-banner__image {
+  height: auto;
+  object-fit: contain;
+}
+
+.page-banner__controls {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.25rem;
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 62%);
+  backdrop-filter: blur(10px);
+}
+
+.page-banner__control {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.page-banner__control:hover,
+.page-banner__control:focus-visible {
+  background: rgb(255 255 255 / 18%);
+}
+
+.page-banner__control:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.page-banner__control span {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.page-banner__position {
+  min-width: 3.5rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media (min-width: 48rem) {
+  .page-banner__controls {
+    right: 1rem;
+    bottom: 1rem;
+  }
+}

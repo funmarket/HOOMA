@@ -1,0 +1,617 @@
+.watch-page {
+  display: grid;
+  gap: 24px;
+  padding-bottom: 32px;
+}
+
+.watch-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.watch-action {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border: 1px solid var(--app-gold);
+  border-radius: 16px;
+  color: var(--app-gold);
+  background: var(--app-surface);
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+
+.watch-action--active {
+  border-color: var(--app-lime);
+  color: var(--app-lime);
+}
+
+.watch-action--primary {
+  border-color: var(--app-lime);
+  color: #111500;
+  background: var(--app-lime);
+}
+
+.watch-discovery-controls {
+  display: grid;
+  gap: 14px;
+}
+
+.watch-search {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 17px;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 18px;
+  background: var(--app-surface);
+}
+
+.watch-search svg {
+  flex: 0 0 24px;
+  width: 24px;
+  color: var(--app-text-secondary);
+}
+
+.watch-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  color: var(--app-text);
+  background: transparent;
+  font: inherit;
+}
+
+.watch-search input::placeholder {
+  color: var(--app-text-caption);
+}
+
+.watch-location-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.watch-location-filters label {
+  min-width: min(190px, 100%);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--app-line-strong);
+  border-radius: 15px;
+  color: var(--app-lime);
+  background: var(--app-surface);
+  font-weight: 800;
+}
+
+.watch-location-filters select {
+  min-width: 0;
+  min-height: var(--hooma-ui-control-min-height, 48px);
+  border: 0;
+  color: var(--app-text);
+  background: transparent;
+}
+
+.watch-ticket-list {
+  display: grid;
+  gap: 18px;
+}
+
+.watch-ticket {
+  --watch-ticket-font-display:
+    Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Narrow", sans-serif;
+  --watch-ticket-font-condensed:
+    "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+  --watch-ticket-ink: #18120b;
+  --watch-ticket-paper: #e9c98e;
+  --watch-ticket-paper-deep: #d9b16e;
+  --watch-ticket-gold: #c69328;
+  --watch-ticket-black: #090909;
+  width: 100%;
+  display: grid;
+  gap: clamp(5px, 1cqw, 9px);
+  color: var(--watch-ticket-ink);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  container-type: inline-size;
+}
+
+.watch-ticket__upper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(68px, 14cqw, 112px);
+  overflow: hidden;
+  border: clamp(2px, 0.45cqw, 4px) solid var(--watch-ticket-black);
+  border-radius: clamp(10px, 2.3cqw, 20px);
+  outline: 1px solid var(--watch-ticket-gold);
+  outline-offset: -5px;
+  background: var(--watch-ticket-black);
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--watch-ticket-gold) 65%, transparent),
+    0 6px 16px rgb(0 0 0 / 34%);
+}
+
+.watch-ticket__paper {
+  min-width: 0;
+  display: grid;
+  gap: clamp(8px, 1.7cqw, 16px);
+  padding: clamp(12px, 2.7cqw, 26px) clamp(12px, 2.6cqw, 24px) clamp(13px, 2.6cqw, 24px);
+  background:
+    radial-gradient(circle at 18% 14%, rgb(255 255 255 / 18%), transparent 28%),
+    radial-gradient(circle at 75% 76%, rgb(104 61 18 / 9%), transparent 32%),
+    repeating-linear-gradient(0deg, rgb(68 42 16 / 3%) 0 1px, transparent 1px 4px),
+    linear-gradient(135deg, #f2d9aa, var(--watch-ticket-paper) 48%, var(--watch-ticket-paper-deep));
+}
+
+.watch-ticket__series {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.6cqw, 16px);
+  min-width: 0;
+  color: #241b10;
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.62rem, 2.35cqw, 1rem);
+  font-weight: 950;
+  letter-spacing: 0.17em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.watch-ticket__series::before,
+.watch-ticket__series::after {
+  content: "";
+  width: min(14cqw, 120px);
+  height: 1px;
+  flex: 1 1 auto;
+  background: color-mix(in srgb, var(--watch-ticket-ink) 72%, transparent);
+}
+
+.watch-ticket__series > span {
+  flex: 0 0 auto;
+  font-size: 0.74em;
+  letter-spacing: 0.18em;
+}
+
+.watch-ticket__series strong {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.watch-ticket__matchup {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: clamp(38px, 9.5cqw, 82px) minmax(0, 1fr) clamp(38px, 9.5cqw, 82px);
+  align-items: center;
+  gap: clamp(6px, 1.2cqw, 12px);
+  color: var(--watch-ticket-ink);
+  text-decoration: none;
+}
+
+.watch-ticket__team-mark {
+  width: 100%;
+  max-width: 82px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.watch-ticket__team-logo {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  object-position: center;
+}
+
+.watch-ticket__team-placeholder {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(63 45 22 / 35%);
+  border-radius: 50%;
+  color: #5e441d;
+  background: rgb(255 250 231 / 55%);
+  font-family: var(--watch-ticket-font-display);
+  font-size: clamp(1rem, 5cqw, 2.6rem);
+  font-weight: 950;
+  line-height: 1;
+}
+
+.watch-ticket__matchup-title {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(4px, 0.8cqw, 8px);
+  font-family: var(--watch-ticket-font-display);
+  letter-spacing: -0.01em;
+  line-height: 0.88;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.watch-ticket__team-name {
+  min-width: 0;
+  width: 100%;
+  display: block;
+  overflow: hidden;
+  font-weight: 950;
+  line-height: 0.88;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.watch-ticket__team-name--one {
+  color: #0b4293;
+}
+
+.watch-ticket__team-name--two {
+  color: #a52628;
+}
+
+.watch-ticket__matchup-title small {
+  color: #15110d;
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.72rem, 2.7cqw, 1.35rem);
+  font-weight: 950;
+  line-height: 1;
+}
+
+.watch-ticket__matchup-title--legacy {
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr;
+}
+
+.watch-ticket__matchup-title--legacy .watch-ticket__team-name {
+  color: var(--watch-ticket-ink);
+}
+
+.watch-ticket__divider {
+  height: 1px;
+  background: color-mix(in srgb, var(--watch-ticket-ink) 68%, transparent);
+}
+
+.watch-ticket__details {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.95fr) minmax(0, 0.9fr);
+  align-items: stretch;
+}
+
+.watch-ticket__detail {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(6px, 1.2cqw, 12px);
+  padding: clamp(3px, 0.7cqw, 7px) clamp(8px, 1.6cqw, 16px);
+  color: var(--watch-ticket-ink);
+  text-decoration: none;
+}
+
+.watch-ticket__detail.watch-ticket__date {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.watch-ticket__detail + .watch-ticket__detail {
+  border-left: 1px solid color-mix(in srgb, var(--watch-ticket-ink) 45%, transparent);
+}
+
+.watch-ticket__detail:first-child {
+  padding-left: 0;
+}
+
+.watch-ticket__detail:last-child {
+  padding-right: 0;
+}
+
+.watch-ticket__detail-icon {
+  width: clamp(24px, 5cqw, 42px);
+  height: clamp(24px, 5cqw, 42px);
+  flex: 0 0 auto;
+  color: #111;
+  stroke-width: 2;
+}
+
+.watch-ticket__detail-copy {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: clamp(3px, 0.7cqw, 7px);
+}
+
+.watch-ticket__detail-copy > strong {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.82rem, 3.65cqw, 1.7rem);
+  font-weight: 950;
+  line-height: 0.98;
+  white-space: nowrap;
+}
+
+.watch-ticket__detail-copy > span:not(.watch-ticket__status) {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.66rem, 2.55cqw, 1.15rem);
+  font-weight: 800;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.watch-ticket__date-text {
+  width: 100%;
+  font-weight: 950 !important;
+  line-height: 0.98 !important;
+}
+
+.watch-ticket__attendance .watch-ticket__detail-copy > strong {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.watch-ticket__attendance .watch-ticket__detail-copy > strong small {
+  font-size: 0.68em;
+  font-weight: 900;
+}
+
+.watch-ticket__status {
+  width: fit-content;
+  max-width: 100%;
+  padding: clamp(3px, 0.55cqw, 6px) clamp(5px, 0.85cqw, 9px);
+  border: 2px solid #426126;
+  border-radius: clamp(4px, 0.75cqw, 8px);
+  color: #426126;
+  background: rgb(238 216 173 / 55%);
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.48rem, 1.72cqw, 0.82rem);
+  font-weight: 950;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-align: center;
+  white-space: normal;
+}
+
+.watch-ticket__stub {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(8px, 1.5cqw, 14px) clamp(5px, 0.9cqw, 9px);
+  border-left: 2px dashed color-mix(in srgb, var(--watch-ticket-gold) 85%, #fff 8%);
+  color: var(--watch-ticket-gold);
+  background:
+    radial-gradient(circle at center, rgb(205 153 45 / 9%) 0 1px, transparent 1px 6px),
+    linear-gradient(180deg, #111, #050505);
+  text-decoration: none;
+}
+
+.watch-ticket__stub::before,
+.watch-ticket__stub::after {
+  content: "";
+  position: absolute;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #050505;
+}
+
+.watch-ticket__stub::before {
+  top: 14%;
+}
+
+.watch-ticket__stub::after {
+  bottom: 14%;
+}
+
+.watch-ticket__stub-logo {
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  object-position: center;
+}
+
+.watch-ticket__photo-panel {
+  width: calc(100% - clamp(10px, 2cqw, 18px));
+  min-height: 0;
+  max-height: min(70vh, 640px);
+  justify-self: center;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: clamp(4px, 0.8cqw, 8px);
+  border: clamp(2px, 0.45cqw, 4px) solid var(--watch-ticket-black);
+  border-radius: clamp(8px, 1.8cqw, 16px);
+  outline: 1px solid var(--watch-ticket-gold);
+  outline-offset: -5px;
+  color: #e9c98e;
+  background: #080706;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--watch-ticket-gold) 65%, transparent),
+    0 6px 16px rgb(0 0 0 / 32%);
+  font-family: var(--watch-ticket-font-condensed);
+  font-size: clamp(0.8rem, 3cqw, 1.35rem);
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.watch-ticket__photo-panel img {
+  width: 100%;
+  height: auto;
+  max-height: min(70vh, 640px);
+  display: block;
+  object-fit: contain;
+  object-position: center;
+  background: #080706;
+}
+
+.watch-ticket--place-detail .watch-ticket__upper {
+  width: 100%;
+}
+
+.watch-empty-state {
+  min-height: 280px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 32px;
+  border: 1px solid var(--app-line);
+  border-radius: 22px;
+  background: var(--app-surface);
+  text-align: center;
+}
+
+.watch-empty-state__icon {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--app-lime);
+  background: color-mix(in srgb, var(--app-lime) 8%, transparent);
+  font-size: 2rem;
+}
+
+.watch-empty-state strong {
+  color: var(--app-text-strong);
+  font-size: 1.35rem;
+}
+
+.watch-empty-state p {
+  margin: 0;
+  color: #f7f7f7;
+  font-size: var(--hooma-ui-body);
+}
+
+@media (max-width: 760px) {
+  .watch-page {
+    gap: 20px;
+  }
+
+  .watch-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .watch-location-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .watch-location-filters label {
+    min-width: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .watch-location-filters label > span {
+    display: none;
+  }
+
+  .watch-ticket-list {
+    gap: 16px;
+  }
+}
+
+@media (max-width: 430px) {
+  .watch-action {
+    min-height: 52px;
+    font-size: 0.9rem;
+  }
+
+  .watch-ticket__upper {
+    grid-template-columns: minmax(0, 1fr) clamp(58px, 13.5cqw, 72px);
+  }
+
+  .watch-ticket__paper {
+    gap: clamp(6px, 1.4cqw, 10px);
+    padding: clamp(10px, 2.2cqw, 14px) clamp(9px, 2cqw, 13px) clamp(11px, 2.2cqw, 15px);
+  }
+
+  .watch-ticket__series {
+    gap: 6px;
+    font-size: clamp(0.52rem, 2.1cqw, 0.68rem);
+    letter-spacing: 0.13em;
+  }
+
+  .watch-ticket__series > span {
+    display: none;
+  }
+
+  .watch-ticket__matchup {
+    grid-template-columns: clamp(30px, 8.5cqw, 38px) minmax(0, 1fr) clamp(30px, 8.5cqw, 38px);
+    gap: clamp(3px, 0.8cqw, 5px);
+  }
+
+  .watch-ticket__matchup-title {
+    gap: 2px;
+  }
+
+  .watch-ticket__matchup-title small {
+    font-size: clamp(0.58rem, 2.35cqw, 0.74rem);
+  }
+
+  .watch-ticket__details {
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.95fr) minmax(0, 0.9fr);
+  }
+
+  .watch-ticket__detail {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    padding-inline: 5px;
+  }
+
+  .watch-ticket__detail-icon {
+    width: clamp(18px, 4.5cqw, 24px);
+    height: clamp(18px, 4.5cqw, 24px);
+  }
+
+  .watch-ticket__detail-copy > strong {
+    font-size: clamp(0.74rem, 3.5cqw, 1rem);
+  }
+
+  .watch-ticket__detail-copy > span:not(.watch-ticket__status) {
+    font-size: clamp(0.58rem, 2.5cqw, 0.76rem);
+  }
+
+  .watch-ticket__status {
+    padding: 2px 4px;
+    border-width: 1px;
+    font-size: clamp(0.44rem, 1.7cqw, 0.58rem);
+  }
+
+  .watch-ticket__stub {
+    padding: 7px 4px;
+  }
+
+  .watch-ticket__photo-panel {
+    width: calc(100% - 10px);
+  }
+}

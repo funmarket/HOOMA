@@ -8,235 +8,135 @@ datasource db {
   directUrl = env("DIRECT_DATABASE_URL")
 }
 
+enum PlatformRole {
+  PLATFORM_ADMIN
+}
+
+enum AppManagerCapability {
+  REVIEW_PITCH_APPLICATIONS
+  VIEW_AUDIT
+  MANAGE_ADMIN_ISSUES
+  MANAGE_USERS
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PlaceSubmissionOrigin {
+  OWNER
+  FANHUB
+}
+
+enum PlaceCapabilityKind {
+  PITCH
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+}
+
+enum PageBannerDestinationKind {
+  INTERNAL
+  EXTERNAL
+}
+
+enum CommunityStatus {
+  ACTIVE
+  ARCHIVED
+}
+
 enum CommunityVisibility {
   PUBLIC
   PRIVATE
 }
 
-enum CommunityRole {
-  OWNER
-  ADMIN
-  MEMBER
-}
-
-enum MembershipStatus {
-  ACTIVE
-  BANNED
-  LEFT
-}
-
-enum ThemeOverride {
-  TELEGRAM
-  LIGHT
-  DARK
-  MATCHDAY_NEON
-  FUTURE_PITCH
-}
-
-enum SkillLevel {
-  BEGINNER
-  INTERMEDIATE
-  ADVANCED
-  MIXED
-}
-
-enum ProfileAudience {
-  SPECTATOR
-  FAN
-}
-
-enum ProfileIdentityType {
-  PLAYER
-  FAN
-  GAMER
-}
-
-enum PlayerPosition {
-  GK
-  CB
-  FB
-  WB
-  DM
-  CM
-  AM
-  W
-  ST
-  ANY
-}
-
-enum EventType {
-  PLAY
-  WATCH
-}
-
-enum EventStatus {
-  DRAFT
-  PUBLISHED
-  CANCELLED
-  COMPLETED
-}
-
-enum PitchType {
-  FIVE_A_SIDE
-  SEVEN_A_SIDE
-  ELEVEN_A_SIDE
-  FUTSAL
-  STREET
-  OTHER
-}
-
-enum MatchFormat {
-  FIVE_V_FIVE
-  SEVEN_V_SEVEN
-  ELEVEN_V_ELEVEN
-}
-
-enum RsvpStatus {
-  PENDING_PAYMENT
-  CONFIRMED
-  WAITLISTED
-  CANCELLED
-  ATTENDED
-  NO_SHOW
-  REFUNDED
-}
-
-enum CashRsvpPolicy {
-  CONFIRM_IMMEDIATELY
-  REQUIRE_CASH_CONFIRMATION
-}
-
-enum RequestKind {
-  PLAYER
-  POSITION
-  EQUIPMENT
-  HELP
-  OTHER
-}
-
-enum RequestStatus {
+enum CommunityJoinPolicy {
   OPEN
-  PARTIAL
-  CLAIMED
-  EXPIRED
-  CANCELLED
+  APPROVAL_REQUIRED
 }
 
-enum RequestClaimStatus {
-  ACTIVE
-  WITHDRAWN
-  FULFILLED
-}
-
-enum RideOfferStatus {
-  OPEN
-  FULL
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-  EXPIRED
-}
-
-enum RideRequestStatus {
-  OPEN
-  MATCHED
-  COMPLETED
-  CANCELLED
-  EXPIRED
-}
-
-enum RideMatchStatus {
-  REQUESTED
-  ACCEPTED
+enum CommunityJoinRequestStatus {
+  PENDING
+  APPROVED
   DECLINED
   CANCELLED
-  COMPLETED
 }
 
-enum CostSplitMode {
-  FREE
-  FIXED
-}
-
-enum FundPurpose {
-  PITCH_FEES
-  EQUIPMENT
-  TRAVEL
-  TIFO
-  COMMUNITY
-  OTHER
-}
-
-enum FundStatus {
-  OPEN
-  FUNDED
-  CLOSED
-  CANCELLED
-}
-
-enum ContributionStatus {
-  PLEDGED
-  AWAITING_PAYMENT
-  PAID
-  REFUNDED
-  CANCELLED
-}
-
-enum PaymentMethod {
-  CASH
-  TELEGRAM_STARS
-}
-
-enum PaymentPurpose {
-  EVENT_FEE
-  RIDE_SHARE
-  FUND_CONTRIBUTION
-  DIGITAL_PRODUCT
-}
-
-enum PaymentStatus {
-  CREATED
-  AWAITING_PAYMENT
-  AWAITING_CASH
-  PROCESSING
-  PAID
-  FAILED
-  CANCELLED
-  REFUNDED
-}
-
-enum PaymentAttemptStatus {
-  CREATED
-  PENDING
-  SUCCEEDED
-  FAILED
-  CANCELLED
-  EXPIRED
-}
-
-enum PaymentProvider {
-  TELEGRAM
-}
-
-enum WebhookStatus {
-  RECEIVED
-  PROCESSED
-  IGNORED
-  FAILED
-}
-
-enum DigitalProductSku {
-  SUPPORTER_BADGE
-}
-
-enum TeamSide {
-  A
-  B
+enum CommunityRole {
+  FOUNDER
+  COACH
+  MEMBER
 }
 
 enum TeamStatus {
   ACTIVE
-  INACTIVE
+  ARCHIVED
+}
+
+enum AthletesSport {
+  CYCLING
+  RUNNING
+  SWIMMING
+  FOOTBALL
+  BASKETBALL
+  TENNIS
+  PADEL
+  GYM_FITNESS
+  OTHER
+}
+
+enum AthletesCommunityStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum AthletesVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum AthletesJoinPolicy {
+  OPEN
+  APPROVAL_REQUIRED
+}
+
+enum AthletesRole {
+  FOUNDER
+  MODERATOR
+  MEMBER
+}
+
+enum AthletesJoinRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+
+enum TeamResponsibilityRole {
+  COACH
+  ASSISTANT
+}
+
+enum TeamCapability {
+  EDIT_TEAM
+  MANAGE_ROSTER
+  MANAGE_LINEUP
+  CREATE_CHALLENGE
+  RESPOND_TO_CHALLENGE
+  MANAGE_TEAM_EVENTS
+}
+
+enum TeamPlayerOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
 }
 
 enum TeamChallengeStatus {
@@ -244,7 +144,6 @@ enum TeamChallengeStatus {
   ACCEPTED
   DECLINED
   CANCELLED
-  EXPIRED
 }
 
 enum TeamGameStatus {
@@ -254,1156 +153,333 @@ enum TeamGameStatus {
   CANCELLED
 }
 
-enum TeamMatchFormat {
+enum FootballFormat {
   FIVE_V_FIVE
   SIX_V_SIX
   SEVEN_V_SEVEN
   EIGHT_V_EIGHT
   NINE_V_NINE
+  TEN_V_TEN
   ELEVEN_V_ELEVEN
 }
 
-enum PlaceStatus {
-  COMMUNITY_SUGGESTED
-  OWNER_CLAIMED
-  VERIFIED
+enum EventType {
+  PLAY
+  WATCH
 }
 
-enum PlaceOwnerClaimStatus {
+enum EventStatus {
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventRsvpStatus {
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+  ATTENDED
+  NO_SHOW
+}
+
+enum EventPlayerInviteStatus {
   PENDING
-  APPROVED
-  REJECTED
+  ACCEPTED
+  DECLINED
+  CANCELLED
 }
 
-enum PlatformRole {
-  PLATFORM_ADMIN
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  MIXED
+}
+
+enum PlayPitchType {
+  FIVE_A_SIDE
+  SEVEN_A_SIDE
+  ELEVEN_A_SIDE
+  FUTSAL
+  STREET
+  OTHER
+}
+
+enum PlayEventVisibility {
+  OPEN
+  PRIVATE
+}
+
+enum EventTeamSide {
+  A
+  B
+}
+
+enum WhistleContextType {
+  COMMUNITY
+  EVENT
+  ATHLETES
+  TEAM
+  RIDE
+  ULTRAS
+  GAMER_SQUAD
+  GAMER_DIRECT
+  USER_DIRECT
+}
+
+enum RideOfferStatus {
+  OPEN
+  FULL
+  DEPARTED
+  CANCELLED
+  COMPLETED
+}
+
+enum RideRequestStatus {
+  OPEN
+  MATCHED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+}
+
+enum RideRequestAudienceScope {
+  GLOBAL
+  COMMUNITY
+}
+
+enum RideParticipationStatus {
+  REQUESTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum RideContext {
+  MATCHDAY
+  GENERAL
+}
+
+enum RideCompensationType {
+  FREE
+  CASH
+}
+
+enum RideCompensationBasis {
+  PER_SEAT
+  TOTAL
+}
+
+enum UserNotificationType {
+  DIRECT_USER_WHISTLE
+  RIDE_WHISTLE
+  MODERATION_YELLOW_CARD
+  MODERATION_SECOND_YELLOW_CARD
+  MODERATION_RED_CARD_BAN
+  MODERATION_TEMPORARY_BAN
+  MODERATION_READ_ONLY
+  MODERATION_ACCOUNT_DISABLED
+  MODERATION_SANCTION_CLEARED
+  PASSWORD_RECOVERY
+}
+
+enum GamerGameStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum GamerChallengeStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum PlayLookingFor {
+  GAME
+  TEAM
+}
+
+enum ProfileIdentity {
+  PLAYER
+  FAN
+  GAMER
+}
+
+enum UserSanctionType {
+  YELLOW_CARD_WARNING
+  RED_CARD_BAN
+  TEMPORARY_BAN
+  READ_ONLY
+  ACCOUNT_DISABLED
 }
 
 model User {
-  id                  String    @id @default(cuid())
-  telegramUserId      String?   @unique @db.VarChar(32)
-  username            String?   @db.VarChar(64)
-  authName            String?   @db.VarChar(120)
-  email               String?   @unique @db.VarChar(320)
-  emailVerified       Boolean   @default(false)
-  authUsername        String?   @unique @db.VarChar(64)
-  displayAuthUsername String?   @db.VarChar(64)
-  firstName           String?   @db.VarChar(120)
-  lastName            String?   @db.VarChar(120)
-  photoUrl            String?
-  languageCode        String?   @db.VarChar(16)
-  isPremium           Boolean   @default(false)
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  deletedAt           DateTime?
+  id                            String                         @id @default(cuid())
+  createdAt                     DateTime                       @default(now())
+  updatedAt                     DateTime                       @updatedAt
+  identities                    ProfileIdentity[]              @default([])
+  presentation                  UserPresentation?
+  playerProfile                 PlayerProfile?
+  telegramIdentity              TelegramIdentity?
+  webCredential                 WebCredential?
+  webSessions                   WebSession[]
+  passwordRecoveryChallenges   PasswordRecoveryChallenge[]
+  platformRoles                 PlatformRoleAssignment[]
+  appManagerGrants              AppManagerGrant[]              @relation("AppManagerRecipient")
+  appManagerGrantsGiven         AppManagerGrant[]              @relation("AppManagerGrantor")
+  sanctionsReceived             UserSanction[]                 @relation("SanctionedUser")
+  sanctionsIssued               UserSanction[]                 @relation("SanctionActor")
+  sanctionsCleared              UserSanction[]                 @relation("SanctionClearer")
+  auditEntries                  AuditLog[]                     @relation("AuditActor")
+  communitiesCreated            Community[]                    @relation("CommunityCreator")
+  communityMemberships          CommunityMembership[]
+  communityJoinRequests         CommunityJoinRequest[]         @relation("CommunityJoinRequester")
+  communityJoinRequestsResolved CommunityJoinRequest[]         @relation("CommunityJoinResolver")
+  athletesCommunitiesCreated    AthletesCommunity[]            @relation("AthletesCommunityCreator")
+  athletesMemberships           AthletesMembership[]
+  athletesJoinRequests          AthletesJoinRequest[]           @relation("AthletesJoinRequester")
+  athletesJoinRequestsResolved  AthletesJoinRequest[]           @relation("AthletesJoinResolver")
+  athletesPhotosUploaded        AthletesPhoto[]                 @relation("AthletesPhotoUploader")
+  teamsCreated                  Team[]                         @relation("TeamCreator")
+  teamPlayers                   TeamPlayer[]
+  teamOffersReceived            TeamPlayerOffer[]              @relation("TeamOfferTarget")
+  teamOffersSent                TeamPlayerOffer[]              @relation("TeamOfferSender")
+  teamResponsibilities          TeamResponsibilityAssignment[]
+  teamCapabilityGrants          TeamCapabilityGrant[]          @relation("CapabilityRecipient")
+  teamCapabilityGrantsGiven     TeamCapabilityGrant[]          @relation("CapabilityGrantor")
+  teamLineupsCreated            TeamLineup[]                   @relation("LineupCreator")
+  teamChallengesCreated         TeamChallenge[]                @relation("ChallengeCreator")
+  teamChallengeMessages         TeamChallengeMessage[]
+  eventsCreated                 Event[]                        @relation("EventCreator")
+  eventRsvps                    EventRsvp[]
+  eventInvitesReceived          EventPlayerInvite[]            @relation("EventInviteTarget")
+  eventInvitesSent              EventPlayerInvite[]            @relation("EventInviteSender")
+  eventFormationsCreated        Formation[]                    @relation("FormationCreator")
+  formationSlots                FormationSlot[]
+  eventCheckIns                 EventCheckIn[]
+  eventChatMessages             EventChatMessage[]
+  rideOffersDriven              RideOffer[]                    @relation("RideOfferDriver")
+  rideRequestsCreated           RideRequest[]                  @relation("RideRequestRequester")
+  rideParticipations            RideParticipation[]            @relation("RideParticipationPassenger")
+  whistlesAuthored              WhistleMetadata[]
+  notificationsReceived         UserNotification[]            @relation("UserNotificationRecipient")
+  notificationsActed            UserNotification[]            @relation("UserNotificationActor")
+  gamerGamesCreated             GamerGame[]                    @relation("GamerGameCreator")
+  gamerProfiles                 GamerProfile[]
+  playPlayerListings            PlayPlayerListing[]
+  placesSuggested               Place[]                        @relation("PlaceSuggester")
+  placeOwnershipClaims          PlaceOwnershipClaim[]          @relation("PlaceClaimant")
+  placeOwnerships               PlaceOwnership[]               @relation("PlaceOwner")
+  placeCapabilityApplications   PlaceCapabilityApplication[]   @relation("PlaceCapabilityApplicant")
+  donationsCreated             DonationOffer[]                 @relation("DonationCreator")
+  donationClaims                DonationClaim[]                 @relation("DonationClaimant")
+  fundraisersCreated            Fundraiser[]                    @relation("FundraiserCreator")
+  fundraiserContributions       FundraiserContribution[]        @relation("FundraiserContributor")
+  fundraiserContributionEvents  FundraiserContributionEvent[]  @relation("FundraiserContributionEventActor")
+  fundraiserUpdates             FundraiserUpdate[]              @relation("FundraiserUpdateAuthor")
+}
 
-  profile                 PlayerProfile?
-  preference              UserPreference?
-  profileIdentities       UserProfileIdentity[]
-  memberships             Membership[]
-  createdCommunities      Community[]              @relation("CommunityCreator")
-  createdInvites          CommunityInvite[]        @relation("InviteCreator")
-  createdEvents           Event[]                  @relation("EventCreator")
-  rsvps                   EventRsvp[]
-  createdRequests         Request[]                @relation("RequestCreator")
-  requestClaims           RequestClaim[]
-  rideOffers              RideOffer[]              @relation("RideDriver")
-  rideRequests            RideRequest[]            @relation("RideRequester")
-  rideMatches             RideMatch[]              @relation("RideMatchRider")
-  rideLocationPings       RideLocationPing[]
-  rideRatingsGiven        RideRating[]             @relation("RideRatingRater")
-  rideRatingsReceived     RideRating[]             @relation("RideRatingRatee")
-  fundraisers             Fundraiser[]             @relation("FundOrganizer")
-  fundContributions       FundContribution[]
-  paymentIntents          PaymentIntent[]
-  cashSettlementsReceived CashSettlement[]         @relation("CashReceiver")
-  cashSettlementsVoided   CashSettlement[]         @relation("CashVoider")
-  formations              Formation[]              @relation("FormationCreator")
-  formationSlots          FormationSlot[]
-  fanHubs                 FanHub[]                 @relation("FanHubCreator")
-  createdPlaces           Place[]                  @relation("PlaceCreator")
-  placeOwnerClaims        PlaceOwnerClaim[]        @relation("PlaceOwnerClaimUser")
-  venueDeals              VenueDeal[]              @relation("VenueDealCreator")
-  checkIns                CheckIn[]
-  eventChatMessages       EventChatMessage[]
-  digitalEntitlements     DigitalEntitlement[]
-  auditLogs               AuditLog[]               @relation("AuditActor")
-  idempotencyRecords      IdempotencyRecord[]
-  createdTeams            Team[]                   @relation("TeamCreator")
-  teamPlayers             TeamPlayer[]
-  createdTeamLineups      TeamLineup[]             @relation("TeamLineupCreator")
-  acceptedTeamChallenges  TeamChallenge[]          @relation("TeamChallengeAccepter")
-  declinedTeamChallenges  TeamChallenge[]          @relation("TeamChallengeDecliner")
-  cancelledTeamChallenges TeamChallenge[]          @relation("TeamChallengeCanceller")
-  teamChallengeMessages   TeamChallengeMessage[]
-  platformRoleAssignments PlatformRoleAssignment[]
-  authSessions            AuthSession[]
-  authAccounts            AuthAccount[]
-
-  @@index([createdAt])
-  @@index([deletedAt])
+model UserPresentation {
+  userId      String   @id
+  username    String   @unique
+  displayName String
+  photoUrl    String?
+  avatarMediaId String? @unique
+  avatarObjectKey String?
+  avatarContentType String?
+  avatarSizeBytes Int?
+  bio         String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model PlayerProfile {
-  userId             String           @id
-  skillLevel         SkillLevel       @default(MIXED)
-  skillRating        Int              @default(50)
-  preferredPositions PlayerPosition[] @default([])
-  favoriteClubId     String?
-  profileAudience    ProfileAudience  @default(SPECTATOR)
-  bio                String?          @db.VarChar(280)
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
-
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  favoriteClub FootballClub? @relation(fields: [favoriteClubId], references: [id], onDelete: SetNull)
-
-  @@index([skillLevel, skillRating])
-  @@index([favoriteClubId])
+  userId             String     @id
+  skillLevel         SkillLevel
+  preferredPositions String[]
+  overallRating      Int        @default(50)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  user               User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model UserProfileIdentity {
-  userId    String
-  type      ProfileIdentityType
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([userId, type])
-  @@index([type, userId])
+model TelegramIdentity {
+  userId              String   @id
+  telegramUserId      BigInt   @unique
+  telegramUsername    String?
+  firstName           String?
+  lastName            String?
+  photoUrl            String?
+  languageCode        String?
+  isPremium           Boolean  @default(false)
+  lastAuthenticatedAt DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model UserPreference {
-  userId            String        @id
-  activeCommunityId String?
-  themeOverride     ThemeOverride @default(TELEGRAM)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-
-  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  activeCommunity Community? @relation("ActiveCommunity", fields: [activeCommunityId], references: [id], onDelete: SetNull)
-
-  @@index([activeCommunityId])
-}
-
-model FootballClub {
-  id                String   @id @default(cuid())
-  name              String   @db.VarChar(120)
-  slug              String   @unique @db.VarChar(120)
-  countryCode       String?  @db.VarChar(2)
-  logoUrl           String?
-  externalReference String?  @db.VarChar(160)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  playerProfiles  PlayerProfile[]
-  watchHomeEvents WatchEventDetails[] @relation("WatchHomeClub")
-  watchAwayEvents WatchEventDetails[] @relation("WatchAwayClub")
-  fanHubLinks     FanHubClub[]
-
-  @@index([countryCode, name])
-}
-
-model Community {
-  id              String              @id @default(cuid())
-  slug            String              @unique @db.VarChar(48)
-  name            String              @db.VarChar(80)
-  description     String?             @db.VarChar(280)
-  avatarUrl       String?
-  coverUrl        String?
-  city            String?             @db.VarChar(100)
-  visibility      CommunityVisibility @default(PUBLIC)
-  createdByUserId String
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
-  deletedAt       DateTime?
-
-  createdBy           User                      @relation("CommunityCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  memberships         Membership[]
-  invites             CommunityInvite[]
-  events              Event[]
-  requests            Request[]
-  rideOffers           RideOffer[]
-  rideRequests         RideRequest[]
-  fundraisers          Fundraiser[]
-  fanHubs              FanHub[]
-  places               Place[]
-  venueDeals           VenueDeal[]
-  paymentIntents       PaymentIntent[]
-  paymentDefaults      CommunityPaymentDefault[]
-  activeForUsers       UserPreference[]          @relation("ActiveCommunity")
-  digitalProducts      DigitalProduct[]
-  digitalEntitlements  DigitalEntitlement[]
-  auditLogs            AuditLog[]
-  team                 Team?
-  teamChallengesSent   TeamChallenge[]           @relation("TeamChallengeProposedCommunity")
-  teamChallengesInbox  TeamChallenge[]           @relation("TeamChallengeChallengedCommunity")
-
-  @@index([createdByUserId])
-  @@index([visibility, createdAt])
-  @@index([deletedAt])
-}
-
-model Membership {
-  id          String           @id @default(cuid())
-  communityId String
-  userId      String
-  role        CommunityRole    @default(MEMBER)
-  status      MembershipStatus @default(ACTIVE)
-  joinedAt    DateTime         @default(now())
-  leftAt      DateTime?
-  updatedAt   DateTime         @updatedAt
-
-  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([communityId, userId])
-  @@index([userId, status])
-  @@index([communityId, role, status])
-}
-
-model CommunityInvite {
-  id              String        @id @default(cuid())
-  communityId     String
-  createdByUserId String
-  codeHash        String        @unique @db.VarChar(128)
-  codePrefix      String        @db.VarChar(12)
-  role            CommunityRole @default(MEMBER)
-  maxUses         Int?
-  useCount        Int           @default(0)
-  expiresAt       DateTime?
-  revokedAt       DateTime?
-  createdAt       DateTime      @default(now())
-
-  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  createdBy User      @relation("InviteCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-
-  @@index([communityId, expiresAt])
-  @@index([createdByUserId])
-}
-
-model Event {
-  id              String         @id @default(cuid())
-  communityId     String
-  createdByUserId String
-  type            EventType
-  status          EventStatus    @default(PUBLISHED)
-  title           String         @db.VarChar(120)
-  description     String?        @db.VarChar(1200)
-  startsAt        DateTime
-  endsAt          DateTime?
-  timezone        String         @default("UTC") @db.VarChar(80)
-  venueName       String?        @db.VarChar(120)
-  address         String?        @db.VarChar(240)
-  latitude        Decimal?       @db.Decimal(10, 7)
-  longitude       Decimal?       @db.Decimal(10, 7)
-  geoCell         String?        @db.VarChar(32)
-  capacity        Int?
-  waitlistEnabled Boolean        @default(true)
-  cashRsvpPolicy  CashRsvpPolicy @default(CONFIRM_IMMEDIATELY)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  deletedAt       DateTime?
-
-  community      Community            @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  createdBy      User                 @relation("EventCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  playDetails    PlayEventDetails?
-  watchDetails   WatchEventDetails?
-  rsvps          EventRsvp[]
-  requests       Request[]
-  rideOffers     RideOffer[]
-  rideRequests   RideRequest[]
-  fundraisers    Fundraiser[]
-  paymentMethods EventPaymentMethod[]
-  chatRoom       EventChatRoom?
-  checkIns       CheckIn[]
-  venueDeals     VenueDeal[]
-
-  @@unique([id, communityId])
-  @@index([communityId, startsAt, id])
-  @@index([communityId, type, status, startsAt])
-  @@index([createdByUserId])
-  @@index([geoCell, startsAt])
-  @@index([deletedAt])
-}
-
-model PlayEventDetails {
-  eventId         String      @id
-  pitchType       PitchType
-  skillLevel      SkillLevel  @default(MIXED)
-  format          MatchFormat
-  entryFeeMinor   BigInt      @default(0)
-  currency        String      @default("TND") @db.VarChar(3)
-  paymentRequired Boolean     @default(false)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-
-  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  formations Formation[]
-}
-
-model WatchEventDetails {
-  eventId    String   @id
-  homeClubId String?
-  awayClubId String?
-  fanHubId   String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  event    Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  homeClub FootballClub? @relation("WatchHomeClub", fields: [homeClubId], references: [id], onDelete: SetNull)
-  awayClub FootballClub? @relation("WatchAwayClub", fields: [awayClubId], references: [id], onDelete: SetNull)
-  fanHub   FanHub?       @relation(fields: [fanHubId], references: [id], onDelete: SetNull)
-
-  @@index([homeClubId])
-  @@index([awayClubId])
-  @@index([fanHubId])
-}
-
-model EventRsvp {
-  id                     String         @id @default(cuid())
-  eventId                String
-  userId                 String
-  status                 RsvpStatus     @default(CONFIRMED)
-  preferredPaymentMethod PaymentMethod?
-  waitlistSequence       BigInt?
-  seatHoldExpiresAt      DateTime?
-  checkedInAt            DateTime?
-  paymentIntentId        String?        @unique
-  createdAt              DateTime       @default(now())
-  updatedAt              DateTime       @updatedAt
-
-  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  paymentIntent PaymentIntent? @relation("EventRsvpPayment", fields: [paymentIntentId], references: [id], onDelete: SetNull)
-
-  @@unique([eventId, userId])
-  @@index([eventId, status, waitlistSequence])
-  @@index([userId, status])
-  @@index([seatHoldExpiresAt])
-}
-
-model Request {
-  id              String          @id @default(cuid())
-  communityId     String
-  eventId         String?
-  createdByUserId String
-  kind            RequestKind
-  title           String          @db.VarChar(120)
-  details         String?         @db.VarChar(800)
-  position        PlayerPosition?
-  quantity        Int             @default(1)
-  status          RequestStatus   @default(OPEN)
-  expiresAt       DateTime
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  deletedAt       DateTime?
-
-  community Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  event     Event?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  createdBy User           @relation("RequestCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  claims    RequestClaim[]
-
-  @@index([communityId, status, expiresAt])
-  @@index([eventId, status, expiresAt])
-  @@index([createdByUserId])
-  @@index([kind, position, status])
-  @@index([deletedAt])
-}
-
-model RequestClaim {
-  id        String             @id @default(cuid())
-  requestId String
-  userId    String
-  quantity  Int                @default(1)
-  status    RequestClaimStatus @default(ACTIVE)
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
-
-  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([requestId, userId])
-  @@index([requestId, status])
-  @@index([userId, status])
-}
-
-model RideOffer {
-  id                   String          @id @default(cuid())
-  communityId          String
-  eventId              String?
-  driverUserId         String
-  title                String          @db.VarChar(120)
-  originLabel          String          @db.VarChar(180)
-  originLatitude       Decimal         @db.Decimal(10, 7)
-  originLongitude      Decimal         @db.Decimal(10, 7)
-  originGeoCell        String?         @db.VarChar(32)
-  destinationLabel     String          @db.VarChar(180)
-  destinationLatitude  Decimal         @db.Decimal(10, 7)
-  destinationLongitude Decimal         @db.Decimal(10, 7)
-  departureAt          DateTime
-  seatsTotal           Int
-  costSplitMode        CostSplitMode   @default(FREE)
-  seatPriceMinor       BigInt          @default(0)
-  currency             String          @default("TND") @db.VarChar(3)
-  status               RideOfferStatus @default(OPEN)
-  liveTrackingEnabled  Boolean         @default(false)
-  note                 String?         @db.VarChar(500)
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
-  deletedAt            DateTime?
-
-  community      Community                @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  event          Event?                   @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  driver         User                     @relation("RideDriver", fields: [driverUserId], references: [id], onDelete: Restrict)
-  matches        RideMatch[]
-  locationPings  RideLocationPing[]
-  ratings        RideRating[]
-  paymentMethods RideOfferPaymentMethod[]
-
-  @@index([communityId, status, departureAt])
-  @@index([eventId, status, departureAt])
-  @@index([driverUserId])
-  @@index([originGeoCell, departureAt])
-  @@index([deletedAt])
-}
-
-model RideRequest {
-  id                 String            @id @default(cuid())
-  communityId        String
-  eventId            String?
-  requesterUserId    String
-  title              String            @db.VarChar(120)
-  pickupLabel        String            @db.VarChar(180)
-  pickupLatitude     Decimal           @db.Decimal(10, 7)
-  pickupLongitude    Decimal           @db.Decimal(10, 7)
-  pickupGeoCell      String?           @db.VarChar(32)
-  seatsNeeded        Int
-  desiredDepartureAt DateTime
-  status             RideRequestStatus @default(OPEN)
-  note               String?           @db.VarChar(500)
-  createdAt          DateTime          @default(now())
-  updatedAt          DateTime          @updatedAt
-  deletedAt          DateTime?
-
-  community Community   @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  event     Event?      @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  requester User        @relation("RideRequester", fields: [requesterUserId], references: [id], onDelete: Restrict)
-  matches   RideMatch[]
-
-  @@index([communityId, status, desiredDepartureAt])
-  @@index([eventId, status, desiredDepartureAt])
-  @@index([requesterUserId])
-  @@index([pickupGeoCell, desiredDepartureAt])
-  @@index([deletedAt])
-}
-
-model RideMatch {
-  id               String          @id @default(cuid())
-  rideOfferId      String
-  rideRequestId    String?
-  riderUserId      String
-  seats            Int
-  status           RideMatchStatus @default(REQUESTED)
-  quotedShareMinor BigInt          @default(0)
-  paymentIntentId  String?         @unique
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-
-  offer         RideOffer      @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
-  request       RideRequest?   @relation(fields: [rideRequestId], references: [id], onDelete: SetNull)
-  rider         User           @relation("RideMatchRider", fields: [riderUserId], references: [id], onDelete: Restrict)
-  paymentIntent PaymentIntent? @relation("RideMatchPayment", fields: [paymentIntentId], references: [id], onDelete: SetNull)
-
-  @@unique([rideOfferId, riderUserId])
-  @@index([rideOfferId, status])
-  @@index([rideRequestId, status])
-  @@index([riderUserId])
-}
-
-model RideLocationPing {
-  id                   String   @id @default(cuid())
-  rideOfferId          String
-  userId               String
-  latitude             Decimal  @db.Decimal(10, 7)
-  longitude            Decimal  @db.Decimal(10, 7)
-  accuracyMeters       Float?
-  heading              Float?
-  speedMetersPerSecond Float?
-  capturedAt           DateTime @default(now())
-  expiresAt            DateTime
-
-  offer RideOffer @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
-  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([rideOfferId, capturedAt])
-  @@index([userId])
-  @@index([expiresAt])
-}
-
-model RideRating {
-  id          String   @id @default(cuid())
-  rideOfferId String
-  raterUserId String
-  rateeUserId String
-  score       Int
-  comment     String?  @db.VarChar(300)
-  createdAt   DateTime @default(now())
-
-  offer RideOffer @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
-  rater User      @relation("RideRatingRater", fields: [raterUserId], references: [id], onDelete: Cascade)
-  ratee User      @relation("RideRatingRatee", fields: [rateeUserId], references: [id], onDelete: Cascade)
-
-  @@unique([rideOfferId, raterUserId, rateeUserId])
-  @@index([raterUserId])
-  @@index([rateeUserId, createdAt])
-}
-
-model Fundraiser {
-  id              String      @id @default(cuid())
-  communityId     String
-  eventId         String?
-  organizerUserId String
-  purpose         FundPurpose
-  status          FundStatus  @default(OPEN)
-  title           String      @db.VarChar(120)
-  description     String?     @db.VarChar(1000)
-  goalMinor       BigInt
-  currency        String      @default("TND") @db.VarChar(3)
-  deadline        DateTime?
-  allowAnonymous  Boolean     @default(true)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  deletedAt       DateTime?
-
-  community      Community                 @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  event          Event?                    @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  organizer      User                      @relation("FundOrganizer", fields: [organizerUserId], references: [id], onDelete: Restrict)
-  contributions  FundContribution[]
-  paymentMethods FundraiserPaymentMethod[]
-
-  @@index([communityId, status, createdAt])
-  @@index([eventId, status])
-  @@index([organizerUserId])
-  @@index([deletedAt])
-}
-
-model FundContribution {
-  id                String             @id @default(cuid())
-  fundraiserId      String
-  contributorUserId String
-  paymentIntentId   String?            @unique
-  idempotencyKey    String             @db.VarChar(180)
-  amountMinor       BigInt
-  status            ContributionStatus @default(PLEDGED)
-  anonymous         Boolean            @default(false)
-  message           String?            @db.VarChar(280)
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  paidAt            DateTime?
-  refundedAt        DateTime?
-
-  fundraiser    Fundraiser     @relation(fields: [fundraiserId], references: [id], onDelete: Cascade)
-  contributor   User           @relation(fields: [contributorUserId], references: [id], onDelete: Restrict)
-  paymentIntent PaymentIntent? @relation("FundContributionPayment", fields: [paymentIntentId], references: [id], onDelete: SetNull)
-
-  @@unique([fundraiserId, contributorUserId, idempotencyKey])
-  @@index([fundraiserId, status, createdAt])
-  @@index([contributorUserId, createdAt])
-}
-
-model PaymentIntent {
-  id             String         @id @default(cuid())
-  userId         String
-  communityId    String?
-  purpose        PaymentPurpose
-  amountMinor    BigInt
-  currency       String         @db.VarChar(8)
-  selectedMethod PaymentMethod?
-  status         PaymentStatus  @default(CREATED)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  expiresAt      DateTime?
-  paidAt         DateTime?
-  cancelledAt    DateTime?
-  refundedAt     DateTime?
-
-  user                User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
-  community           Community?           @relation(fields: [communityId], references: [id], onDelete: SetNull)
-  attempts            PaymentAttempt[]
-  cashSettlement      CashSettlement?
-  telegramStarPayment TelegramStarPayment?
-  eventRsvp           EventRsvp?           @relation("EventRsvpPayment")
-  rideMatch           RideMatch?           @relation("RideMatchPayment")
-  fundContribution    FundContribution?    @relation("FundContributionPayment")
-  digitalEntitlement  DigitalEntitlement?
-
-  @@index([userId, status, createdAt])
-  @@index([communityId, purpose, status, createdAt])
-  @@index([selectedMethod, status, createdAt])
-}
-
-model PaymentAttempt {
-  id                   String               @id @default(cuid())
-  paymentIntentId      String
-  method               PaymentMethod
-  provider             PaymentProvider
-  status               PaymentAttemptStatus @default(CREATED)
-  idempotencyKey       String               @unique @db.VarChar(180)
-  providerCheckoutId   String?              @db.VarChar(200)
-  providerPaymentId    String?              @db.VarChar(200)
-  providerAmountAtomic String?               @db.VarChar(120)
-  providerCurrency     String?               @db.VarChar(16)
-  createdAt            DateTime             @default(now())
-  updatedAt            DateTime             @updatedAt
-  completedAt          DateTime?
-
-  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
-
-  @@index([paymentIntentId, status, createdAt])
-  @@index([provider, providerPaymentId])
-}
-
-model CashSettlement {
-  id               String    @id @default(cuid())
-  paymentIntentId  String    @unique
-  receivedByUserId String
-  amountMinor      BigInt
-  currency         String    @db.VarChar(8)
-  receivedAt       DateTime  @default(now())
-  note             String?   @db.VarChar(500)
+model WebCredential {
+  userId           String    @id
+  loginUsername    String    @unique
+  passwordHash     String
+  email            String?   @unique
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
   createdAt        DateTime  @default(now())
-  voidedAt         DateTime?
-  voidedByUserId   String?
-
-  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
-  receivedBy    User          @relation("CashReceiver", fields: [receivedByUserId], references: [id], onDelete: Restrict)
-  voidedBy      User?         @relation("CashVoider", fields: [voidedByUserId], references: [id], onDelete: Restrict)
-
-  @@index([receivedByUserId, receivedAt])
-  @@index([voidedByUserId])
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-model TelegramStarPayment {
-  id                      String    @id @default(cuid())
-  paymentIntentId         String    @unique
-  telegramPaymentChargeId String    @unique @db.VarChar(200)
-  providerPaymentChargeId String?   @db.VarChar(200)
-  invoicePayload          String    @unique @db.VarChar(200)
-  starsAmount             Int
-  createdAt               DateTime  @default(now())
-  refundedAt              DateTime?
+model PasswordRecoveryChallenge {
+  id             String    @id @default(cuid())
+  userId         String
+  codeHash       String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  failedAttempts Int       @default(0)
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  @@index([userId, createdAt])
+  @@index([expiresAt, consumedAt])
 }
 
-model ProviderWebhookEvent {
-  id              String          @id @default(cuid())
-  provider        PaymentProvider
-  providerEventId String          @db.VarChar(200)
-  payloadHash     String          @db.VarChar(128)
-  status          WebhookStatus   @default(RECEIVED)
-  receivedAt      DateTime        @default(now())
-  processedAt     DateTime?
-  failureReason   String?         @db.VarChar(500)
-
-  @@unique([provider, providerEventId])
-  @@index([provider, status, receivedAt])
-}
-
-model CommunityPaymentDefault {
-  id          String        @id @default(cuid())
-  communityId String
-  method      PaymentMethod
-  enabled     Boolean       @default(true)
-  sortOrder   Int           @default(0)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-
-  @@unique([communityId, method])
-  @@index([communityId, enabled, sortOrder])
-}
-
-model EventPaymentMethod {
-  id        String        @id @default(cuid())
-  eventId   String
-  method    PaymentMethod
-  enabled   Boolean       @default(true)
-  sortOrder Int           @default(0)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
-
-  @@unique([eventId, method])
-  @@index([eventId, enabled, sortOrder])
-}
-
-model RideOfferPaymentMethod {
-  id          String        @id @default(cuid())
-  rideOfferId String
-  method      PaymentMethod
-  enabled     Boolean       @default(true)
-  sortOrder   Int           @default(0)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  offer RideOffer @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
-
-  @@unique([rideOfferId, method])
-  @@index([rideOfferId, enabled, sortOrder])
-}
-
-model FundraiserPaymentMethod {
-  id           String        @id @default(cuid())
-  fundraiserId String
-  method       PaymentMethod
-  enabled      Boolean       @default(true)
-  sortOrder    Int           @default(0)
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-
-  fundraiser Fundraiser @relation(fields: [fundraiserId], references: [id], onDelete: Cascade)
-
-  @@unique([fundraiserId, method])
-  @@index([fundraiserId, enabled, sortOrder])
-}
-
-model DigitalProduct {
-  id          String            @id @default(cuid())
-  communityId String
-  sku         DigitalProductSku
-  title       String            @db.VarChar(120)
-  description String?           @db.VarChar(500)
-  starsAmount Int
-  active      Boolean           @default(true)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-
-  community    Community            @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  entitlements DigitalEntitlement[]
-
-  @@unique([communityId, sku])
-  @@index([active, sku])
-}
-
-model DigitalEntitlement {
-  id              String            @id @default(cuid())
-  communityId     String
-  userId          String
-  productId       String
-  paymentIntentId String            @unique
-  sku             DigitalProductSku
-  grantedAt       DateTime          @default(now())
-  revokedAt       DateTime?
-
-  community     Community      @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  product       DigitalProduct @relation(fields: [productId], references: [id], onDelete: Restrict)
-  paymentIntent PaymentIntent  @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
-
-  @@unique([communityId, userId, sku])
-  @@index([userId, revokedAt])
-  @@index([productId])
-}
-
-model Formation {
-  id              String      @id @default(cuid())
-  playEventId     String
-  createdByUserId String
-  name            String      @db.VarChar(80)
-  format          MatchFormat
-  published       Boolean     @default(false)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  deletedAt       DateTime?
-
-  playEvent PlayEventDetails @relation(fields: [playEventId], references: [eventId], onDelete: Cascade)
-  createdBy User             @relation("FormationCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  slots     FormationSlot[]
-
-  @@index([playEventId, updatedAt])
-  @@index([createdByUserId])
-  @@index([deletedAt])
-}
-
-model FormationSlot {
-  id          String         @id @default(cuid())
-  formationId String
-  userId      String?
-  team        TeamSide
-  position    PlayerPosition
-  label       String         @db.VarChar(32)
-  x           Float
-  y           Float
-
-  formation Formation @relation(fields: [formationId], references: [id], onDelete: Cascade)
-  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-
-  @@index([formationId, team])
-  @@index([userId])
-}
-
-model Team {
-  id                  String     @id @default(cuid())
-  communityId         String     @unique
-  createdByUserId     String
-  name                String     @db.VarChar(120)
-  city                String?    @db.VarChar(100)
-  houma               String?    @db.VarChar(100)
-  badgeUrl            String?
-  status              TeamStatus @default(ACTIVE)
-  isPublic            Boolean    @default(true)
-  acceptingChallenges Boolean    @default(true)
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
-  deletedAt           DateTime?
-
-  community          Community              @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  createdBy          User                   @relation("TeamCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  players            TeamPlayer[]
-  lineups            TeamLineup[]
-  challengesSent     TeamChallenge[]        @relation("TeamChallengeChallenger")
-  challengesReceived TeamChallenge[]        @relation("TeamChallengeChallenged")
-  homeGames          TeamGame[]             @relation("TeamGameHome")
-  awayGames          TeamGame[]             @relation("TeamGameAway")
-  messages           TeamChallengeMessage[]
-
-  @@index([status, isPublic, acceptingChallenges, createdAt])
-  @@index([city, houma])
-  @@index([createdByUserId])
-  @@index([deletedAt])
-}
-
-model TeamPlayer {
-  id          String          @id @default(cuid())
-  teamId      String
-  userId      String?
-  displayName String          @db.VarChar(120)
-  shirtNumber Int?
-  position    PlayerPosition?
-  photoUrl    String?
-  isActive    Boolean         @default(true)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-
-  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
-  lineupSlots TeamLineupSlot[]
-
-  @@index([teamId, isActive])
-  @@index([userId])
-}
-
-model TeamLineup {
-  id              String          @id @default(cuid())
-  teamId          String
-  createdByUserId String
-  name            String          @db.VarChar(80)
-  formation       String          @db.VarChar(32)
-  matchFormat     TeamMatchFormat @default(ELEVEN_V_ELEVEN)
-  isCurrent       Boolean         @default(false)
-  isPublished     Boolean         @default(false)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  deletedAt       DateTime?
-
-  team      Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  createdBy User             @relation("TeamLineupCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  slots     TeamLineupSlot[]
-
-  @@index([teamId, isCurrent, isPublished])
-  @@index([createdByUserId])
-  @@index([deletedAt])
-}
-
-model TeamLineupSlot {
-  id        String         @id @default(cuid())
-  lineupId  String
-  playerId  String?
-  role      PlayerPosition
-  x         Float
-  y         Float
-  isStarter Boolean        @default(true)
-  sortOrder Int            @default(0)
-
-  lineup TeamLineup  @relation(fields: [lineupId], references: [id], onDelete: Cascade)
-  player TeamPlayer? @relation(fields: [playerId], references: [id], onDelete: SetNull)
-
-  @@index([lineupId, isStarter, sortOrder])
-  @@index([playerId])
-}
-
-model TeamChallenge {
-  id                    String              @id @default(cuid())
-  challengerTeamId      String
-  challengedTeamId      String
-  proposedByCommunityId String
-  challengedCommunityId String
-  status                TeamChallengeStatus @default(PENDING)
-  proposedStartsAt      DateTime?
-  proposedVenue         String?             @db.VarChar(160)
-  proposedFormat        TeamMatchFormat?
-  message               String?             @db.VarChar(500)
-  acceptedByUserId      String?
-  declinedByUserId      String?
-  cancelledByUserId     String?
-  acceptedAt            DateTime?
-  declinedAt            DateTime?
-  cancelledAt           DateTime?
-  expiresAt             DateTime?
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-
-  challengerTeam Team                   @relation("TeamChallengeChallenger", fields: [challengerTeamId], references: [id], onDelete: Cascade)
-  challengedTeam Team                   @relation("TeamChallengeChallenged", fields: [challengedTeamId], references: [id], onDelete: Cascade)
-  acceptedBy     User?                  @relation("TeamChallengeAccepter", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
-  declinedBy     User?                  @relation("TeamChallengeDecliner", fields: [declinedByUserId], references: [id], onDelete: SetNull)
-  cancelledBy    User?                  @relation("TeamChallengeCanceller", fields: [cancelledByUserId], references: [id], onDelete: SetNull)
-  proposedBy     Community              @relation("TeamChallengeProposedCommunity", fields: [proposedByCommunityId], references: [id], onDelete: Cascade)
-  challenged     Community              @relation("TeamChallengeChallengedCommunity", fields: [challengedCommunityId], references: [id], onDelete: Cascade)
-  game           TeamGame?
-  messages       TeamChallengeMessage[]
-
-  @@index([challengerTeamId, status, createdAt])
-  @@index([challengedTeamId, status, createdAt])
-  @@index([proposedByCommunityId, status, createdAt])
-  @@index([challengedCommunityId, status, createdAt])
-  @@index([expiresAt])
-}
-
-model TeamChallengeMessage {
-  id          String    @id @default(cuid())
-  challengeId String
-  teamId      String
-  userId      String
-  body        String    @db.VarChar(500)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
-
-  challenge TeamChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  team      Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([challengeId, createdAt, id])
-  @@index([teamId, createdAt])
-  @@index([userId])
-  @@index([deletedAt])
-}
-
-model TeamGame {
-  id          String           @id @default(cuid())
-  challengeId String           @unique
-  homeTeamId  String
-  awayTeamId  String
-  status      TeamGameStatus   @default(SCHEDULING)
-  scheduledAt DateTime?
-  venueName   String?          @db.VarChar(160)
-  matchFormat TeamMatchFormat?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-
-  challenge TeamChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
-  homeTeam  Team          @relation("TeamGameHome", fields: [homeTeamId], references: [id], onDelete: Cascade)
-  awayTeam  Team          @relation("TeamGameAway", fields: [awayTeamId], references: [id], onDelete: Cascade)
-
-  @@index([status, scheduledAt, id])
-  @@index([homeTeamId, scheduledAt])
-  @@index([awayTeamId, scheduledAt])
-}
-
-model FanHub {
-  id              String    @id @default(cuid())
-  placeId         String?
-  communityId     String?
-  createdByUserId String
-  name            String    @db.VarChar(120)
-  venueName       String    @db.VarChar(120)
-  address         String?   @db.VarChar(240)
-  latitude        Decimal   @db.Decimal(10, 7)
-  longitude       Decimal   @db.Decimal(10, 7)
-  geoCell         String?   @db.VarChar(32)
-  verified        Boolean   @default(false)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  deletedAt       DateTime?
-
-  place       Place?              @relation(fields: [placeId], references: [id], onDelete: SetNull)
-  community   Community?          @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  createdBy   User                @relation("FanHubCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  clubs       FanHubClub[]
-  deals       VenueDeal[]
-  checkIns    CheckIn[]
-  watchEvents WatchEventDetails[]
-
-  @@index([communityId, verified])
-  @@index([placeId])
-  @@index([createdByUserId])
-  @@index([geoCell])
-  @@index([deletedAt])
-}
-
-model Place {
-  id              String      @id @default(cuid())
-  communityId     String?
-  createdByUserId String
-  name            String      @db.VarChar(120)
-  category        String      @db.VarChar(80)
-  description     String?     @db.VarChar(800)
-  address         String      @db.VarChar(240)
-  city            String?     @db.VarChar(100)
-  houma           String?     @db.VarChar(100)
-  latitude        Decimal     @db.Decimal(10, 7)
-  longitude       Decimal     @db.Decimal(10, 7)
-  phone           String?     @db.VarChar(40)
-  email           String?     @db.VarChar(160)
-  websiteUrl      String?
-  photoUrl        String?
-  status          PlaceStatus @default(COMMUNITY_SUGGESTED)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  deletedAt       DateTime?
-
-  community Community?        @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  createdBy User              @relation("PlaceCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  fanHubs   FanHub[]
-  claims    PlaceOwnerClaim[]
-  menuItems PlaceMenuItem[]
-
-  @@index([communityId, status, createdAt])
-  @@index([createdByUserId])
-  @@index([city, houma])
-  @@index([deletedAt])
-}
-
-model PlaceOwnerClaim {
-  id           String                @id @default(cuid())
-  placeId      String
-  userId       String
-  status       PlaceOwnerClaimStatus @default(PENDING)
-  businessName String?               @db.VarChar(120)
-  contactName  String?               @db.VarChar(120)
-  contactPhone String?               @db.VarChar(40)
-  contactEmail String?               @db.VarChar(160)
-  note         String?               @db.VarChar(500)
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
-
-  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
-  user  User  @relation("PlaceOwnerClaimUser", fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([placeId, userId])
-  @@index([userId, status])
-  @@index([placeId, status])
-}
-
-model PlaceMenuItem {
+model WebSession {
   id         String    @id @default(cuid())
-  placeId    String
-  name       String    @db.VarChar(80)
-  priceLabel String?   @db.VarChar(40)
-  sortOrder  Int       @default(0)
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
   createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  deletedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  place Place @relation(fields: [placeId], references: [id], onDelete: Cascade)
-
-  @@index([placeId, sortOrder])
-  @@index([deletedAt])
+  @@index([userId, expiresAt])
+  @@index([expiresAt, revokedAt])
 }
 
-model FanHubClub {
-  fanHubId String
-  clubId   String
+model UserSanction {
+  id              String           @id @default(cuid())
+  targetUserId    String
+  actorUserId     String
+  actionType      UserSanctionType
+  reason          String
+  expiresAt       DateTime?
+  clearedAt       DateTime?
+  clearedByUserId String?
+  clearReason     String?
+  createdAt       DateTime         @default(now())
+  targetUser      User             @relation("SanctionedUser", fields: [targetUserId], references: [id], onDelete: Cascade)
+  actorUser       User             @relation("SanctionActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  clearedByUser   User?            @relation("SanctionClearer", fields: [clearedByUserId], references: [id], onDelete: SetNull)
 
-  fanHub FanHub       @relation(fields: [fanHubId], references: [id], onDelete: Cascade)
-  club   FootballClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
-
-  @@id([fanHubId, clubId])
-  @@index([clubId, fanHubId])
-}
-
-model VenueDeal {
-  id              String    @id @default(cuid())
-  fanHubId        String
-  communityId     String
-  eventId         String?
-  createdByUserId String
-  title           String    @db.VarChar(120)
-  description     String?   @db.VarChar(500)
-  redemptionCode  String?   @db.VarChar(80)
-  requiresCheckIn Boolean   @default(true)
-  startsAt        DateTime?
-  endsAt          DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  deletedAt       DateTime?
-
-  fanHub    FanHub    @relation(fields: [fanHubId], references: [id], onDelete: Cascade)
-  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
-  event     Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  createdBy User      @relation("VenueDealCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-
-  @@index([fanHubId, startsAt, endsAt])
-  @@index([communityId, eventId])
-  @@index([eventId])
-  @@index([createdByUserId])
-  @@index([deletedAt])
-}
-
-model CheckIn {
-  id        String   @id @default(cuid())
-  eventId   String
-  userId    String
-  fanHubId  String?
-  latitude  Decimal  @db.Decimal(10, 7)
-  longitude Decimal  @db.Decimal(10, 7)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  event  Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  fanHub FanHub? @relation(fields: [fanHubId], references: [id], onDelete: SetNull)
-
-  @@unique([eventId, userId])
-  @@index([eventId, createdAt])
-  @@index([userId])
-  @@index([fanHubId])
-}
-
-model EventChatRoom {
-  id        String   @id @default(cuid())
-  eventId   String   @unique
-  opensAt   DateTime
-  closesAt  DateTime
-  createdAt DateTime @default(now())
-
-  event    Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  messages EventChatMessage[]
-
-  @@index([closesAt])
-}
-
-model EventChatMessage {
-  id        String    @id @default(cuid())
-  roomId    String
-  userId    String
-  body      String    @db.VarChar(1200)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
-
-  room EventChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  user User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([roomId, createdAt, id])
-  @@index([userId])
-  @@index([deletedAt])
+  @@index([targetUserId, actionType, clearedAt, expiresAt])
+  @@index([targetUserId, createdAt])
+  @@index([actorUserId, createdAt])
 }
 
 model PlatformRoleAssignment {
@@ -1411,110 +487,1024 @@ model PlatformRoleAssignment {
   userId    String
   role      PlatformRole
   grantedAt DateTime     @default(now())
+  grantedBy String?
   revokedAt DateTime?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, role])
   @@index([role, revokedAt])
 }
 
+model AppManagerGrant {
+  id              String               @id @default(cuid())
+  userId          String
+  capability      AppManagerCapability
+  grantedByUserId String
+  grantedAt       DateTime             @default(now())
+  revokedAt       DateTime?
+  user            User                 @relation("AppManagerRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy       User                 @relation("AppManagerGrantor", fields: [grantedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, capability])
+  @@index([userId, revokedAt])
+  @@index([capability, revokedAt])
+}
+
+model Place {
+  id                  String                       @id @default(cuid())
+  slug                String                       @unique
+  name                String
+  address             String
+  city                String?
+  houma                String?
+  latitude            Decimal?                     @db.Decimal(10, 7)
+  longitude           Decimal?                     @db.Decimal(10, 7)
+  phone               String?
+  email               String?
+  websiteUrl          String?
+  imageUrl            String?
+  category            String?
+  description         String?
+  moderationStatus    ModerationStatus             @default(PENDING)
+  submissionOrigin    PlaceSubmissionOrigin?
+  suggestedByUserId   String
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
+  reviewNote          String?
+  archivedAt          DateTime?
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+  suggestedBy         User                         @relation("PlaceSuggester", fields: [suggestedByUserId], references: [id], onDelete: Restrict)
+  ownershipClaims     PlaceOwnershipClaim[]
+  ownerships          PlaceOwnership[]
+  capabilities        PlaceCapability[]
+  applications        PlaceCapabilityApplication[]
+  menuItems           PlaceMenuItem[]
+  images              PlaceImage[]
+  discoveries         PlaceDiscovery[]
+  gearUpShop           GearUpShop?
+  events              Event[]
+  teamChallengeVenues TeamChallenge[]              @relation("TeamChallengePlace")
+  teamGameVenues      TeamGame[]                   @relation("TeamGamePlace")
+  rideOfferDestinations RideOffer[]                @relation("RideOfferDestinationPlace")
+  rideRequestDestinations RideRequest[]            @relation("RideRequestDestinationPlace")
+  rideOfferWaypoints  RideOfferWaypoint[]          @relation("RideOfferWaypointPlace")
+
+  @@index([moderationStatus, archivedAt, createdAt])
+  @@index([submissionOrigin, moderationStatus, archivedAt])
+  @@index([city, houma])
+}
+
+model PlaceMenuItem {
+  id        String   @id @default(cuid())
+  placeId   String
+  name      String
+  price     Decimal  @db.Decimal(10, 3)
+  currency  String   @default("TND")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  place     Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@index([placeId, sortOrder])
+}
+
+model PlaceImage {
+  id        String   @id @default(cuid())
+  placeId   String
+  imageUrl  String
+  objectKey String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  place     Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, sortOrder])
+  @@index([placeId, sortOrder])
+  @@index([objectKey])
+}
+
+model PlaceOwnershipClaim {
+  id               String           @id @default(cuid())
+  placeId          String
+  claimantUserId   String
+  evidence         String
+  status           ModerationStatus @default(PENDING)
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  place            Place            @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  claimant         User             @relation("PlaceClaimant", fields: [claimantUserId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, claimantUserId])
+  @@index([status, createdAt])
+  @@index([claimantUserId, status])
+}
+
+model PlaceOwnership {
+  id               String   @id @default(cuid())
+  placeId          String
+  userId           String
+  verifiedByUserId String
+  verifiedAt       DateTime @default(now())
+  revokedAt        DateTime?
+  place            Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  user             User     @relation("PlaceOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, userId])
+  @@index([userId, revokedAt])
+  @@index([placeId, revokedAt])
+}
+
+model PlaceCapability {
+  id               String              @id @default(cuid())
+  placeId          String
+  kind             PlaceCapabilityKind
+  status           ModerationStatus    @default(PENDING)
+  summary          String?
+  hourlyRateMinor  Int?
+  currency         String?             @db.VarChar(3)
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  place            Place               @relation(fields: [placeId], references: [id], onDelete: Cascade)
+
+  @@unique([placeId, kind])
+  @@index([kind, status, updatedAt])
+}
+
+model PlaceCapabilityApplication {
+  id               String              @id @default(cuid())
+  placeId          String
+  applicantUserId  String
+  kind             PlaceCapabilityKind
+  summary          String
+  hourlyRateMinor  Int?
+  currency         String?             @db.VarChar(3)
+  status           ModerationStatus    @default(PENDING)
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  reviewNote       String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  place            Place               @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  applicant        User                @relation("PlaceCapabilityApplicant", fields: [applicantUserId], references: [id], onDelete: Cascade)
+
+  @@index([kind, status, createdAt])
+  @@index([applicantUserId, status])
+}
+
+model Community {
+  id              String                      @id @default(cuid())
+  slug            String                      @unique
+  name            String
+  description     String?
+  city            String?
+  houma            String?
+  logoUrl         String?
+  bannerUrl       String?
+  logoMediaId     String?                     @unique
+  logoObjectKey   String?                     @unique
+  logoContentType String?
+  logoSizeBytes   Int?
+  bannerMediaId     String?                   @unique
+  bannerObjectKey   String?                   @unique
+  bannerContentType String?
+  bannerSizeBytes   Int?
+  status          CommunityStatus             @default(ACTIVE)
+  visibility      CommunityVisibility         @default(PUBLIC)
+  joinPolicy      CommunityJoinPolicy         @default(OPEN)
+  createdByUserId String
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  createdBy       User                        @relation("CommunityCreator", fields: [createdByUserId], references: [id])
+  memberships     CommunityMembership[]
+  joinRequests    CommunityJoinRequest[]
+  teams           Team[]
+  events          Event[]
+  rideRequestAudiences RideRequestCommunityAudience[]
+  donationPublisherOffers DonationOffer[] @relation("DonationPublisherCommunity")
+  donationAudienceOffers DonationOffer[] @relation("DonationAudienceCommunity")
+  fundraiserPublisherCampaigns Fundraiser[] @relation("FundraiserPublisherCommunity")
+  fundraiserAudienceCampaigns Fundraiser[] @relation("FundraiserAudienceCommunity")
+
+  @@index([status, visibility, createdAt])
+  @@index([city, houma])
+}
+
+model CommunityMembership {
+  id          String        @id @default(cuid())
+  communityId String
+  userId      String
+  role        CommunityRole @default(MEMBER)
+  joinedAt    DateTime      @default(now())
+  leftAt      DateTime?
+  community   Community     @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([userId, role, leftAt])
+}
+
+model CommunityJoinRequest {
+  id               String                     @id @default(cuid())
+  communityId      String
+  userId           String
+  status           CommunityJoinRequestStatus @default(PENDING)
+  requestedAt      DateTime                   @default(now())
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  updatedAt        DateTime                   @updatedAt
+  community        Community                  @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  requester        User                       @relation("CommunityJoinRequester", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy       User?                      @relation("CommunityJoinResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([communityId, userId])
+  @@index([communityId, status, requestedAt])
+  @@index([userId, status, requestedAt])
+}
+
+
+model AthletesCommunity {
+  id              String                   @id @default(cuid())
+  slug            String                   @unique
+  name            String
+  sport           AthletesSport
+  description     String?
+  city            String?
+  houma           String?
+  logoUrl         String?
+  bannerUrl       String?
+  logoMediaId         String? @unique
+  logoObjectKey       String? @unique
+  logoContentType     String?
+  logoSizeBytes       Int?
+  bannerMediaId       String? @unique
+  bannerObjectKey     String? @unique
+  bannerContentType   String?
+  bannerSizeBytes     Int?
+  visibility      AthletesVisibility       @default(PUBLIC)
+  joinPolicy      AthletesJoinPolicy       @default(OPEN)
+  status          AthletesCommunityStatus  @default(ACTIVE)
+  createdByUserId String
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+  createdBy       User                     @relation("AthletesCommunityCreator", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  memberships     AthletesMembership[]
+  joinRequests    AthletesJoinRequest[]
+  photos          AthletesPhoto[]
+  donationPublisherOffers DonationOffer[] @relation("DonationPublisherAthletesCommunity")
+  donationAudienceOffers DonationOffer[] @relation("DonationAudienceAthletesCommunity")
+  fundraiserPublisherCampaigns Fundraiser[] @relation("FundraiserPublisherAthletesCommunity")
+  fundraiserAudienceCampaigns Fundraiser[] @relation("FundraiserAudienceAthletesCommunity")
+
+  @@index([status, sport, createdAt, id])
+  @@index([city, houma])
+  @@index([createdByUserId, status])
+}
+
+model AthletesMembership {
+  id                   String             @id @default(cuid())
+  athletesCommunityId  String
+  userId               String
+  role                 AthletesRole       @default(MEMBER)
+  joinedAt             DateTime           @default(now())
+  leftAt               DateTime?
+  athletesCommunity    AthletesCommunity  @relation(fields: [athletesCommunityId], references: [id], onDelete: Cascade)
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([athletesCommunityId, userId, leftAt])
+  @@index([userId, role, leftAt])
+  @@index([athletesCommunityId, role, leftAt])
+}
+
+model AthletesJoinRequest {
+  id                   String                     @id @default(cuid())
+  athletesCommunityId  String
+  userId               String
+  status               AthletesJoinRequestStatus  @default(PENDING)
+  requestedAt          DateTime                   @default(now())
+  resolvedAt           DateTime?
+  resolvedByUserId     String?
+  updatedAt            DateTime                   @updatedAt
+  athletesCommunity    AthletesCommunity          @relation(fields: [athletesCommunityId], references: [id], onDelete: Cascade)
+  requester            User                       @relation("AthletesJoinRequester", fields: [userId], references: [id], onDelete: Cascade)
+  resolvedBy           User?                      @relation("AthletesJoinResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([athletesCommunityId, status, requestedAt])
+  @@index([userId, status, requestedAt])
+}
+
+model AthletesPhoto {
+  id                   String             @id
+  athletesCommunityId  String
+  objectKey            String             @unique
+  contentType          String
+  sizeBytes            Int
+  uploadedByUserId     String
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  athletesCommunity    AthletesCommunity  @relation(fields: [athletesCommunityId], references: [id], onDelete: Restrict)
+  uploadedBy           User               @relation("AthletesPhotoUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([athletesCommunityId, createdAt, id])
+  @@index([uploadedByUserId, createdAt])
+}
+
+model Team {
+  id                   String                         @id @default(cuid())
+  communityId          String?
+  slug                 String                         @unique
+  name                 String
+  motto                String?
+  city                 String?
+  houma                String?
+  badgeUrl             String?
+  badgeMediaId         String?
+  badgeObjectKey       String?
+  badgeContentType     String?
+  badgeSizeBytes       Int?
+  bannerUrl            String?
+  bannerMediaId        String?
+  bannerObjectKey      String?
+  bannerContentType    String?
+  bannerSizeBytes      Int?
+  status               TeamStatus                     @default(ACTIVE)
+  createdByUserId      String
+  createdAt            DateTime                       @default(now())
+  updatedAt            DateTime                       @updatedAt
+  community            Community?                     @relation(fields: [communityId], references: [id], onDelete: SetNull)
+  createdBy            User                           @relation("TeamCreator", fields: [createdByUserId], references: [id])
+  players              TeamPlayer[]
+  playerOffers         TeamPlayerOffer[]
+  responsibilities     TeamResponsibilityAssignment[]
+  capabilityGrants     TeamCapabilityGrant[]
+  lineups              TeamLineup[]
+  challengesSent       TeamChallenge[]                @relation("ChallengeChallenger")
+  challengesReceived   TeamChallenge[]                @relation("ChallengeChallenged")
+  homeGames            TeamGame[]                     @relation("GameHomeTeam")
+  awayGames            TeamGame[]                     @relation("GameAwayTeam")
+  donationPublisherOffers DonationOffer[] @relation("DonationPublisherTeam")
+  fundraiserPublisherCampaigns Fundraiser[] @relation("FundraiserPublisherTeam")
+
+  @@index([status, createdAt])
+  @@index([communityId, status])
+  @@index([city, houma])
+}
+
+model TeamPlayer {
+  id          String           @id @default(cuid())
+  teamId      String
+  userId      String
+  number      Int?
+  positions   String[]
+  active      Boolean          @default(true)
+  joinedAt    DateTime         @default(now())
+  leftAt      DateTime?
+  team        Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lineupSlots TeamLineupSlot[]
+
+  @@unique([teamId, userId])
+  @@index([teamId, active])
+  @@index([userId, active])
+}
+
+model TeamPlayerOffer {
+  id              String                @id @default(cuid())
+  teamId          String
+  targetUserId    String
+  offeredByUserId String
+  message         String?
+  status          TeamPlayerOfferStatus @default(PENDING)
+  createdAt       DateTime              @default(now())
+  respondedAt     DateTime?
+  updatedAt       DateTime              @updatedAt
+  team            Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  targetUser      User                  @relation("TeamOfferTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  offeredBy       User                  @relation("TeamOfferSender", fields: [offeredByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([teamId, targetUserId])
+  @@index([targetUserId, status, createdAt])
+  @@index([teamId, status, createdAt])
+}
+
+model TeamResponsibilityAssignment {
+  id        String                 @id @default(cuid())
+  teamId    String
+  userId    String
+  role      TeamResponsibilityRole
+  createdAt DateTime               @default(now())
+  revokedAt DateTime?
+  team      Team                   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, role, revokedAt])
+  @@index([userId, role, revokedAt])
+}
+
+model TeamCapabilityGrant {
+  id         String         @id @default(cuid())
+  teamId     String
+  userId     String
+  capability TeamCapability
+  grantedBy  String
+  createdAt  DateTime       @default(now())
+  revokedAt  DateTime?
+  team       Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user       User           @relation("CapabilityRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  grantor    User           @relation("CapabilityGrantor", fields: [grantedBy], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId, capability])
+  @@index([teamId, userId, revokedAt])
+}
+
+model TeamLineup {
+  id              String           @id @default(cuid())
+  teamId          String
+  createdByUserId String
+  name            String
+  formation       String
+  matchFormat     FootballFormat
+  published       Boolean          @default(false)
+  isCurrent       Boolean          @default(false)
+  active          Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  team            Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdBy       User             @relation("LineupCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  slots           TeamLineupSlot[]
+
+  @@index([teamId, published, active, updatedAt])
+  @@index([teamId, isCurrent, active])
+}
+
+model TeamLineupSlot {
+  id           String      @id @default(cuid())
+  lineupId     String
+  teamPlayerId String?
+  position     String
+  x            Float       @default(50)
+  y            Float       @default(50)
+  isStarter    Boolean     @default(true)
+  sortOrder    Int         @default(0)
+  lineup       TeamLineup  @relation(fields: [lineupId], references: [id], onDelete: Cascade)
+  teamPlayer   TeamPlayer? @relation(fields: [teamPlayerId], references: [id], onDelete: SetNull)
+
+  @@index([lineupId, sortOrder])
+  @@index([teamPlayerId])
+}
+
+model TeamChallenge {
+  id               String              @id @default(cuid())
+  challengerTeamId String
+  challengedTeamId String
+  createdByUserId  String
+  format           FootballFormat
+  proposedAt       DateTime?
+  proposedEndsAt   DateTime?
+  placeId          String?
+  venueName        String?
+  address           String?
+  message          String?
+  status           TeamChallengeStatus @default(PENDING)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  challengerTeam   Team                @relation("ChallengeChallenger", fields: [challengerTeamId], references: [id], onDelete: Cascade)
+  challengedTeam   Team                @relation("ChallengeChallenged", fields: [challengedTeamId], references: [id], onDelete: Cascade)
+  createdBy        User                @relation("ChallengeCreator", fields: [createdByUserId], references: [id])
+  place            Place?              @relation("TeamChallengePlace", fields: [placeId], references: [id], onDelete: Restrict)
+  messages         TeamChallengeMessage[]
+  game             TeamGame?
+
+  @@index([challengerTeamId, status, createdAt])
+  @@index([challengedTeamId, status, createdAt])
+  @@index([placeId, status, createdAt])
+}
+
+model TeamChallengeMessage {
+  id           String        @id @default(cuid())
+  challengeId  String
+  authorUserId String
+  body         String
+  createdAt    DateTime      @default(now())
+  challenge    TeamChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  author       User          @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([challengeId, createdAt])
+}
+
+model TeamGame {
+  id          String         @id @default(cuid())
+  challengeId String         @unique
+  homeTeamId  String
+  awayTeamId  String
+  scheduledAt DateTime?
+  endsAt      DateTime?
+  placeId     String?
+  venueName   String?
+  address     String?
+  status      TeamGameStatus @default(SCHEDULING)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  challenge   TeamChallenge  @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  homeTeam    Team           @relation("GameHomeTeam", fields: [homeTeamId], references: [id], onDelete: Cascade)
+  awayTeam    Team           @relation("GameAwayTeam", fields: [awayTeamId], references: [id], onDelete: Cascade)
+  place       Place?         @relation("TeamGamePlace", fields: [placeId], references: [id], onDelete: Restrict)
+
+  @@index([homeTeamId, scheduledAt])
+  @@index([awayTeamId, scheduledAt])
+  @@index([placeId, scheduledAt])
+}
+
+model Event {
+  id              String             @id @default(cuid())
+  communityId     String?
+  placeId         String?
+  createdByUserId String
+  type            EventType
+  status          EventStatus        @default(PUBLISHED)
+  title           String
+  description     String?
+  startsAt        DateTime
+  endsAt          DateTime?
+  timezone        String             @default("Africa/Tunis")
+  venueName       String?
+  address         String?
+  capacity        Int?
+  waitlistEnabled Boolean            @default(true)
+  entryFeeMinor   BigInt             @default(0)
+  currency        String             @default("TND")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  community       Community?         @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  place           Place?             @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  createdBy       User               @relation("EventCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  playDetails     PlayEventDetails?
+  watchDetails    WatchEventDetails?
+  rsvps           EventRsvp[]
+  playerInvites   EventPlayerInvite[]
+  formations      Formation[]
+  checkIns        EventCheckIn[]
+  chatRoom        EventChatRoom?
+  rideOffers      RideOffer[]      @relation("RideOfferDestinationEvent")
+  rideRequests    RideRequest[]    @relation("RideRequestDestinationEvent")
+
+  @@index([type, status, startsAt, id])
+  @@index([communityId, type, status, startsAt])
+  @@index([placeId, type, status, startsAt])
+  @@index([createdByUserId])
+}
+
+model PlayEventDetails {
+  eventId    String              @id
+  pitchType  PlayPitchType
+  skillLevel SkillLevel          @default(MIXED)
+  format     FootballFormat
+  visibility PlayEventVisibility @default(OPEN)
+  event      Event               @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model WatchEventDetails {
+  eventId        String @id
+  teamOneName    String
+  teamOneLogoUrl String?
+  teamOneLogoMediaId String?
+  teamOneLogoObjectKey String?
+  teamOneLogoContentType String?
+  teamOneLogoSizeBytes Int?
+  teamTwoName    String
+  teamTwoLogoUrl String?
+  teamTwoLogoMediaId String?
+  teamTwoLogoObjectKey String?
+  teamTwoLogoContentType String?
+  teamTwoLogoSizeBytes Int?
+  event          Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model EventRsvp {
+  id               String          @id @default(cuid())
+  eventId          String
+  userId           String
+  status           EventRsvpStatus @default(CONFIRMED)
+  waitlistSequence BigInt?
+  checkedInAt      DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  event            Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId, status, waitlistSequence])
+  @@index([userId, status])
+}
+
+model EventPlayerInvite {
+  id              String                  @id @default(cuid())
+  eventId         String
+  targetUserId    String
+  invitedByUserId String
+  status          EventPlayerInviteStatus @default(PENDING)
+  createdAt       DateTime                @default(now())
+  respondedAt     DateTime?
+  updatedAt       DateTime                @updatedAt
+  event           Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  targetUser      User                    @relation("EventInviteTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  invitedBy       User                    @relation("EventInviteSender", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, targetUserId])
+  @@index([targetUserId, status, createdAt])
+  @@index([eventId, status, createdAt])
+  @@index([invitedByUserId, status, createdAt])
+}
+
+model Formation {
+  id              String          @id @default(cuid())
+  eventId         String
+  createdByUserId String
+  name            String
+  format          FootballFormat
+  published       Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  event           Event           @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdBy       User            @relation("FormationCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  slots           FormationSlot[]
+
+  @@index([eventId, updatedAt])
+}
+
+model FormationSlot {
+  id          String        @id @default(cuid())
+  formationId String
+  userId      String?
+  team        EventTeamSide
+  position    String
+  label       String
+  x           Float
+  y           Float
+  formation   Formation     @relation(fields: [formationId], references: [id], onDelete: Cascade)
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([formationId, team])
+  @@index([userId])
+}
+
+model EventCheckIn {
+  id        String   @id @default(cuid())
+  eventId   String
+  userId    String
+  latitude  Decimal? @db.Decimal(10, 7)
+  longitude Decimal? @db.Decimal(10, 7)
+  createdAt DateTime @default(now())
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId, createdAt])
+}
+
+model EventChatRoom {
+  id        String             @id @default(cuid())
+  eventId   String             @unique
+  opensAt   DateTime
+  closesAt  DateTime
+  createdAt DateTime           @default(now())
+  event     Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  messages  EventChatMessage[]
+
+  @@index([closesAt])
+}
+
+model EventChatMessage {
+  id        String        @id @default(cuid())
+  roomId    String
+  userId    String
+  body      String
+  createdAt DateTime      @default(now())
+  expiresAt DateTime
+  room      EventChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt, id])
+  @@index([expiresAt])
+}
+
+model RideOffer {
+  id                     String                  @id @default(cuid())
+  driverUserId           String
+  context                RideContext             @default(MATCHDAY)
+  eventId                String?
+  destinationPlaceId     String?
+  customDestinationLabel String?
+  originAreaLabel        String
+  departureAt            DateTime
+  totalSeats             Int
+  compensationType       RideCompensationType     @default(FREE)
+  compensationAmountMinor Int?
+  compensationCurrency   String?                 @db.VarChar(3)
+  compensationBasis      RideCompensationBasis?
+  vehicleMake            String?
+  vehicleModel           String?
+  vehicleColor           String?
+  note                   String?
+  status                 RideOfferStatus         @default(OPEN)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  driver                 User                    @relation("RideOfferDriver", fields: [driverUserId], references: [id], onDelete: Cascade)
+  destinationEvent       Event?                  @relation("RideOfferDestinationEvent", fields: [eventId], references: [id], onDelete: Restrict)
+  destinationPlace       Place?                  @relation("RideOfferDestinationPlace", fields: [destinationPlaceId], references: [id], onDelete: Restrict)
+  participations         RideParticipation[]
+  waypoints              RideOfferWaypoint[]
+  vehiclePhoto           RideOfferVehiclePhoto?
+
+  @@index([status, departureAt, id])
+  @@index([context, status, departureAt, id])
+  @@index([driverUserId, status, departureAt])
+  @@index([eventId, status, departureAt])
+  @@index([destinationPlaceId, status, departureAt])
+}
+
+model RideOfferVehiclePhoto {
+  id          String    @id
+  rideOfferId String    @unique
+  objectKey   String    @unique
+  contentType String
+  sizeBytes   Int
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  rideOffer   RideOffer @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}
+
+model RideRequest {
+  id                     String            @id @default(cuid())
+  requesterUserId        String
+  context                RideContext       @default(MATCHDAY)
+  eventId                String?
+  destinationPlaceId     String?
+  customDestinationLabel String?
+  pickupAreaLabel        String
+  desiredDepartureAt     DateTime
+  passengerCount         Int
+  compensationType       RideCompensationType @default(FREE)
+  compensationAmountMinor Int?
+  compensationCurrency   String?           @db.VarChar(3)
+  compensationBasis      RideCompensationBasis?
+  note                   String?
+  expiresAt              DateTime
+  audienceScope          RideRequestAudienceScope @default(GLOBAL)
+  status                 RideRequestStatus @default(OPEN)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+  requester              User              @relation("RideRequestRequester", fields: [requesterUserId], references: [id], onDelete: Cascade)
+  destinationEvent       Event?            @relation("RideRequestDestinationEvent", fields: [eventId], references: [id], onDelete: Restrict)
+  destinationPlace       Place?            @relation("RideRequestDestinationPlace", fields: [destinationPlaceId], references: [id], onDelete: Restrict)
+  communityAudiences     RideRequestCommunityAudience[]
+
+  @@index([audienceScope, status, expiresAt])
+  @@index([context, status, desiredDepartureAt, id])
+  @@index([requesterUserId, status, createdAt])
+  @@index([eventId, status, desiredDepartureAt])
+  @@index([destinationPlaceId, status, desiredDepartureAt])
+  @@index([expiresAt, status])
+}
+
+model RideRequestCommunityAudience {
+  rideRequestId String
+  communityId   String
+  createdAt     DateTime @default(now())
+  rideRequest   RideRequest @relation(fields: [rideRequestId], references: [id], onDelete: Cascade)
+  community     Community   @relation(fields: [communityId], references: [id], onDelete: Restrict)
+
+  @@id([rideRequestId, communityId])
+  @@index([communityId, rideRequestId])
+}
+
+model RideParticipation {
+  id              String                  @id @default(cuid())
+  rideOfferId     String
+  passengerUserId String
+  seatCount       Int
+  status          RideParticipationStatus @default(REQUESTED)
+  requestedAt     DateTime                @default(now())
+  respondedAt     DateTime?
+  cancelledAt     DateTime?
+  completedAt     DateTime?
+  rideOffer       RideOffer               @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
+  passenger       User                    @relation("RideParticipationPassenger", fields: [passengerUserId], references: [id], onDelete: Cascade)
+  meetingPoint    RideMeetingPoint?
+
+  @@unique([rideOfferId, passengerUserId])
+  @@index([rideOfferId, status, requestedAt])
+  @@index([passengerUserId, status, requestedAt])
+}
+
+model RideMeetingPoint {
+  id              String            @id @default(cuid())
+  participationId String            @unique
+  label           String
+  latitude        Decimal?          @db.Decimal(10, 7)
+  longitude       Decimal?          @db.Decimal(10, 7)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  participation   RideParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+}
+
+model RideOfferWaypoint {
+  id          String    @id @default(cuid())
+  rideOfferId String
+  sequence    Int
+  placeId     String?
+  areaLabel   String
+  rideOffer   RideOffer @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
+  place       Place?    @relation("RideOfferWaypointPlace", fields: [placeId], references: [id], onDelete: Restrict)
+
+  @@unique([rideOfferId, sequence])
+  @@index([rideOfferId, sequence])
+  @@index([placeId])
+}
+
+model WhistleMetadata {
+  id           String             @id
+  authorUserId String
+  contextType  WhistleContextType
+  contextId    String
+  createdAt    DateTime           @default(now())
+  expiresAt    DateTime
+  author       User               @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([contextType, contextId, createdAt])
+  @@index([authorUserId, createdAt])
+  @@index([expiresAt])
+}
+
+model GamerGame {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  name            String
+  normalizedName  String          @unique
+  status          GamerGameStatus @default(ACTIVE)
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  createdBy       User?           @relation("GamerGameCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  profiles        GamerProfile[]
+  challenges      GamerChallenge[]
+
+  @@index([status, name])
+  @@index([createdByUserId, createdAt])
+}
+
+model GamerProfile {
+  id                 String           @id @default(cuid())
+  userId             String
+  gameId             String
+  handle             String
+  openToChallenge    Boolean
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game               GamerGame        @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  challengesSent     GamerChallenge[] @relation("GamerChallengeChallenger")
+  challengesReceived GamerChallenge[] @relation("GamerChallengeChallenged")
+
+  @@unique([userId, gameId])
+  @@index([gameId, openToChallenge, updatedAt])
+}
+
+model GamerChallenge {
+  id                  String               @id @default(cuid())
+  gameId              String
+  challengerProfileId String
+  challengedProfileId String
+  pairKey             String
+  status              GamerChallengeStatus @default(PENDING)
+  createdAt           DateTime             @default(now())
+  respondedAt         DateTime?
+  cancelledAt         DateTime?
+  updatedAt           DateTime             @updatedAt
+  game                GamerGame            @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  challengerProfile   GamerProfile         @relation("GamerChallengeChallenger", fields: [challengerProfileId], references: [id], onDelete: Cascade)
+  challengedProfile   GamerProfile         @relation("GamerChallengeChallenged", fields: [challengedProfileId], references: [id], onDelete: Cascade)
+
+  @@index([gameId, status, createdAt])
+  @@index([challengerProfileId, status, createdAt])
+  @@index([challengedProfileId, status, createdAt])
+  @@index([gameId, pairKey, status])
+}
+
+model PlayPlayerListing {
+  id         String         @id @default(cuid())
+  userId     String         @unique
+  lookingFor PlayLookingFor
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lookingFor, updatedAt])
+}
+
+model UserNotification {
+  id              String               @id @default(cuid())
+  recipientUserId String
+  actorUserId     String?
+  type            UserNotificationType
+  contextType     WhistleContextType
+  contextId       String
+  whistleId       String?
+  sanctionId      String?
+  expiresAt       DateTime?
+  createdAt       DateTime             @default(now())
+  readAt          DateTime?
+  recipient       User                 @relation("UserNotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  actor           User?                @relation("UserNotificationActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@unique([recipientUserId, type, whistleId])
+  @@unique([recipientUserId, type, sanctionId])
+  @@index([recipientUserId, readAt, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([contextType, contextId, createdAt])
+}
+
 model AuditLog {
   id          String   @id @default(cuid())
   actorUserId String?
-  communityId String?
-  action      String   @db.VarChar(80)
-  entityType  String   @db.VarChar(80)
-  entityId    String   @db.VarChar(120)
-  beforeJson  Json?
-  afterJson   Json?
-  requestId   String   @db.VarChar(160)
+  action      String
+  entityType  String
+  entityId    String?
+  requestId   String?
+  metadata    Json?
   createdAt   DateTime @default(now())
+  actor       User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
 
-  actor     User?      @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
-  community Community? @relation(fields: [communityId], references: [id], onDelete: SetNull)
-
-  @@index([communityId, createdAt, id])
-  @@index([entityType, entityId, createdAt])
   @@index([actorUserId, createdAt])
+  @@index([entityType, entityId, createdAt])
 }
 
 model OutboxEvent {
-  id            String    @id @default(cuid())
-  eventType     String    @db.VarChar(120)
-  aggregateType String    @db.VarChar(80)
-  aggregateId   String    @db.VarChar(120)
+  id            String       @id @default(cuid())
+  topic         String
+  aggregateType String?
+  aggregateId   String?
   payload       Json
-  createdAt     DateTime  @default(now())
-  publishedAt   DateTime?
-  attemptCount  Int       @default(0)
-  lastError     String?   @db.VarChar(1000)
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now())
+  claimedAt     DateTime?
+  deliveredAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  @@index([publishedAt, createdAt])
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
 }
 
-model IdempotencyRecord {
-  id           String   @id @default(cuid())
-  userId       String
-  scope        String   @db.VarChar(120)
-  key          String   @db.VarChar(180)
-  requestHash  String   @db.VarChar(128)
-  responseCode Int?
-  responseJson Json?
-  createdAt    DateTime @default(now())
-  expiresAt    DateTime
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, scope, key])
-  @@index([expiresAt])
+model PageBannerPlacement {
+  id        String           @id
+  enabled   Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  slides    PageBannerSlide[]
 }
 
-model AuthSession {
-  id        String   @id
-  expiresAt DateTime
-  token     String   @unique @db.VarChar(255)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?  @db.VarChar(64)
-  userAgent String?  @db.VarChar(500)
-  userId    String
+model PageBannerSlide {
+  id                   String                    @id @default(cuid())
+  placementId          String
+  mediaId              String                    @unique
+  sortOrder            Int
+  enabled              Boolean                   @default(true)
+  isDecorative         Boolean                   @default(false)
+  altText              String?
+  destinationKind      PageBannerDestinationKind?
+  destinationUrl       String?
+  createdAt            DateTime                  @default(now())
+  updatedAt            DateTime                  @updatedAt
+  placement            PageBannerPlacement       @relation(fields: [placementId], references: [id], onDelete: Cascade)
+  variants             PageBannerSlideVariant[]
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-  @@index([expiresAt])
+  @@unique([placementId, sortOrder])
+  @@index([placementId, enabled, sortOrder])
 }
 
-model AuthAccount {
-  id                    String    @id
-  accountId             String    @db.VarChar(255)
-  providerId            String    @db.VarChar(120)
-  userId                String
-  accessToken           String?
-  refreshToken          String?
-  idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
-  scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+model PageBannerSlideVariant {
+  id          String         @id @default(cuid())
+  slideId     String
+  variant     String
+  objectKey   String
+  contentType String
+  sizeBytes   Int
+  widthPx     Int
+  heightPx    Int
+  createdAt   DateTime       @default(now())
+  slide       PageBannerSlide @relation(fields: [slideId], references: [id], onDelete: Cascade)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([providerId, accountId])
-  @@index([userId])
-}
-
-model AuthVerification {
-  id         String   @id
-  identifier String   @db.VarChar(320)
-  value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  @@index([identifier])
-  @@index([expiresAt])
+  @@unique([slideId, variant])
+  @@index([objectKey])
 }

@@ -1,77 +1,95 @@
-import { z } from 'zod';
-import { currencySchema, latitudeSchema, longitudeSchema, minorAmountSchema } from './common.js';
+import { z } from "zod";
 
-const base = z.object({
-  communityId: z.string().min(1),
-  type: z.enum(['PLAY', 'WATCH']),
-  title: z.string().trim().min(2).max(120),
-  description: z.string().trim().max(1200).optional(),
-  startsAt: z.coerce.date(),
-  endsAt: z.coerce.date().optional(),
-  timezone: z.string().trim().min(1).max(80).default('UTC'),
-  venueName: z.string().trim().max(120).optional(),
-  address: z.string().trim().max(240).optional(),
-  latitude: latitudeSchema.optional(),
-  longitude: longitudeSchema.optional(),
-  capacity: z.number().int().min(2).max(1000).optional(),
-  waitlistEnabled: z.boolean().default(true),
-  cashRsvpPolicy: z
-    .enum(['CONFIRM_IMMEDIATELY', 'REQUIRE_CASH_CONFIRMATION'])
-    .default('CONFIRM_IMMEDIATELY'),
-});
-const play = z.object({
-  pitchType: z.enum(['FIVE_A_SIDE', 'SEVEN_A_SIDE', 'ELEVEN_A_SIDE', 'FUTSAL', 'STREET', 'OTHER']),
-  skillLevel: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'MIXED']).default('MIXED'),
-  format: z.enum(['FIVE_V_FIVE', 'SEVEN_V_SEVEN', 'ELEVEN_V_ELEVEN']),
-  entryFeeMinor: minorAmountSchema.default(0n),
-  currency: currencySchema.default('TND'),
-  paymentRequired: z.boolean().default(false),
-  acceptedPaymentMethods: z.array(z.literal('CASH')).default([]),
-});
-const watch = z.object({
-  homeClubId: z.string().optional(),
-  awayClubId: z.string().optional(),
-  fanHubId: z.string().min(1),
-});
-export const eventCreateSchema = z
-  .discriminatedUnion('type', [
-    base.extend({ type: z.literal('PLAY') }).merge(play),
-    base.extend({ type: z.literal('WATCH') }).merge(watch),
-  ])
-  .superRefine((value, ctx) => {
-    if (value.endsAt && value.endsAt <= value.startsAt)
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['endsAt'],
-        message: 'endsAt must be after startsAt',
-      });
-    if (value.type === 'PLAY' && value.paymentRequired && value.entryFeeMinor <= 0n)
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['entryFeeMinor'],
-        message: 'Paid events require a positive fee',
-      });
-    if (value.type === 'PLAY' && value.paymentRequired && value.acceptedPaymentMethods.length === 0)
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['acceptedPaymentMethods'],
-        message: 'Paid events require at least one accepted payment method',
-      });
-  });
-export const rsvpCreateSchema = z.object({ paymentMethod: z.literal('CASH').optional() });
-export const eventUpdateSchema = z.object({
-  title: z.string().trim().min(2).max(120).optional(),
-  description: z.string().trim().max(1200).nullable().optional(),
-  startsAt: z.coerce.date().optional(),
-  endsAt: z.coerce.date().nullable().optional(),
-  timezone: z.string().trim().min(1).max(80).optional(),
-  venueName: z.string().trim().max(120).nullable().optional(),
-  address: z.string().trim().max(240).nullable().optional(),
-  latitude: latitudeSchema.nullable().optional(),
-  longitude: longitudeSchema.nullable().optional(),
-  capacity: z.number().int().min(2).max(1000).nullable().optional(),
-  waitlistEnabled: z.boolean().optional(),
-  cashRsvpPolicy: z.enum(['CONFIRM_IMMEDIATELY', 'REQUIRE_CASH_CONFIRMATION']).optional(),
-});
-export type EventCreateInput = z.infer<typeof eventCreateSchema>;
-export type EventUpdateInput = z.infer<typeof eventUpdateSchema>;
+export const WATCH_CULTURAL_POSTER_RECONCILE_TOPIC = "event.watch-cultural-poster.reconcile";
+export const WATCH_MATCH_LOGO_RECONCILE_TOPIC = "event.watch-match-logo.reconcile";
+
+export const watchMatchLogoCleanupPayloadSchema = z
+  .object({
+    eventId: z.string().trim().min(1),
+    slot: z.enum(["teamOne", "teamTwo"]),
+    mediaId: z.string().trim().min(1),
+    objectKey: z.string().trim().min(1),
+  })
+  .strict();
+
+export const watchCulturalPosterCleanupPayloadSchema = z
+  .object({
+    eventId: z.string().trim().min(1),
+    mediaId: z.string().trim().min(1),
+    objectKey: z.string().trim().min(1),
+  })
+  .strict();
+
+export type PublicEventStatus = "PUBLISHED" | "CANCELLED" | "COMPLETED";
+
+export type PublicEventPublisherAuthority = "VERIFIED_PLACE_OWNER" | "COMMUNITY_PUBLISHER" | null;
+export type PublicPlayEventVisibility = "OPEN" | "PRIVATE";
+
+export type PublicEventPlace = {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly address: string;
+  readonly city: string | null;
+  readonly houma: string | null;
+  readonly imageUrl: string | null;
+  readonly category: string | null;
+};
+
+export type PublicEventPlayDetails = {
+  readonly eventId: string;
+  readonly pitchType: string;
+  readonly skillLevel: string;
+  readonly format: string;
+  readonly visibility: PublicPlayEventVisibility;
+};
+
+export type PublicWatchMatchDetails = {
+  readonly eventId: string;
+  readonly kind: "MATCH";
+  readonly teamOneName: string;
+  readonly teamOneLogoUrl: string | null;
+  readonly teamTwoName: string;
+  readonly teamTwoLogoUrl: string | null;
+};
+
+export type PublicWatchCulturalDetails = {
+  readonly kind: "CULTURAL";
+  readonly culturalCategory:
+    "MUSIC" | "CONCERT" | "COMEDY" | "ART" | "SCREENING" | "FOOD" | "COMMUNITY" | "OTHER";
+  readonly imageUrl: string | null;
+};
+
+export type PublicEvent = {
+  readonly id: string;
+  readonly communityId: string | null;
+  readonly placeId: string | null;
+  readonly type: "PLAY" | "WATCH";
+  readonly status: PublicEventStatus;
+  readonly title: string;
+  readonly description: string | null;
+  readonly startsAt: string;
+  readonly endsAt: string | null;
+  readonly timezone: string;
+  readonly venueName: string | null;
+  readonly address: string | null;
+  readonly capacity: number | null;
+  readonly waitlistEnabled: boolean;
+  readonly entryFeeMinor: string;
+  readonly currency: string;
+  readonly community: {
+    readonly id: string;
+    readonly name: string;
+    readonly slug: string;
+  } | null;
+  readonly place: PublicEventPlace | null;
+  readonly publisherAuthority: PublicEventPublisherAuthority;
+  readonly playDetails: PublicEventPlayDetails | null;
+  readonly watchDetails: PublicWatchMatchDetails | PublicWatchCulturalDetails | null;
+  readonly _count: { readonly rsvps: number; readonly checkIns: number };
+};
+
+export type PublicEventPage = {
+  readonly items: PublicEvent[];
+  readonly nextCursor: string | null;
+};

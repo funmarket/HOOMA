@@ -1,76 +1,541 @@
-import type { EventCreateInput, EventUpdateInput } from '@hooma/contracts';
-import type { CommunityService } from '../../communities/application/community.service.js';
-import type { EventRepository } from './event-repository.js';
-import type { RsvpService } from './rsvp.service.js';
-import { AppError } from '../../../http/errors/app-error.js';
-import type { PaymentRepository } from '../../payments/application/payment-repository.js';
-import type { UnitOfWork } from '../../../application/unit-of-work.js';
+import {
+  FOOTBALL_FORMAT_PLAYER_COUNTS,
+  type EventCreateInput,
+  type EventFormationInput,
+  type EventUpdateInput,
+} from "@hooma/contracts";
+import type { CommunityCoachAuthorizer } from "../../communities/application/community-coach.authorizer.js";
+import type { ApprovedPitchReader } from "../../pitch/application/approved-pitch.reader.js";
+import type { EventPlaceAccess } from "./event-place-access.js";
+import { EventError } from "../domain/event-error.js";
+import { eventCheckInOpensAt } from "../domain/event-policy.js";
+import type {
+  EventAccessRecord,
+  EventOpenPlayListInput,
+  EventPublicListInput,
+  EventRepository,
+} from "./event.repository.js";
+
+function hasErrorCode(error: unknown, code: string): boolean {
+  if (!error || typeof error !== "object" || !("code" in error)) return false;
+  return (error as { readonly code?: unknown }).code === code;
+}
 
 export class EventService {
   constructor(
-    private readonly repo: EventRepository,
-    private readonly rsvps: RsvpService,
-    private readonly communities: CommunityService,
-    private readonly payments: PaymentRepository,
-    private readonly uow: UnitOfWork,
+    private readonly repository: EventRepository,
+    private readonly communities: CommunityCoachAuthorizer,
+    private readonly places: EventPlaceAccess,
+    private readonly pitch?: ApprovedPitchReader,
   ) {}
 
-  async list(
-    userId: string,
-    input: {
-      communityId?: string;
-      type?: 'PLAY' | 'WATCH';
-      from?: Date;
-      cursor?: string;
-      limit?: number;
-    },
-  ) {
-    if (input.communityId) await this.communities.requireMembership(userId, input.communityId);
-    return this.repo.listForUser(userId, {
-      ...(input.communityId !== undefined ? { communityId: input.communityId } : {}),
-      ...(input.type !== undefined ? { type: input.type } : {}),
+  listPublic(input: Omit<EventPublicListInput, "from"> & { from?: Date }) {
+    return this.repository.listPublic({
+      ...input,
       from: input.from ?? new Date(Date.now() - 6 * 60 * 60_000),
-      ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
-      limit: Math.min(input.limit ?? 50, 100),
+      limit: Math.min(Math.max(input.limit, 1), 100),
     });
   }
 
-  async create(userId: string, input: EventCreateInput) {
-    await this.communities.requireManager(userId, input.communityId);
-    return this.repo.create(userId, input);
+  listOpenPlay(input: Omit<EventOpenPlayListInput, "from"> & { from?: Date }) {
+    return this.repository.listOpenPlay({
+      ...input,
+      from: input.from ?? new Date(Date.now() - 6 * 60 * 60_000),
+      limit: Math.min(Math.max(input.limit, 1), 100),
+    });
   }
 
-  async get(userId: string, eventId: string) {
-    const event = await this.repo.get(eventId, userId);
-    if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
+  async getPublic(eventId: string) {
+    const event = await this.repository.getPublic(eventId);
+    if (!event) throw new EventError("EVENT_NOT_FOUND", "Event not found");
     return event;
   }
 
-  async update(userId: string, eventId: string, input: EventUpdateInput, requestId: string) {
-    const communityId = await this.repo.communityIdForEvent(eventId);
-    if (!communityId) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-    await this.communities.requireManager(userId, communityId);
-    return this.repo.update(eventId, userId, input, requestId);
+  async getPublicEvent(eventId: string) {
+    const event = await this.getPublic(eventId);
+    if (event.type === "PLAY") throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    return event;
   }
 
-  join(userId: string, eventId: string, paymentMethod?: 'CASH') {
-    return this.rsvps.join(eventId, userId, paymentMethod);
+  async getVisiblePlay(eventId: string, viewerUserId: string) {
+    const access = await this.repository.access(eventId);
+    if (
+      !access ||
+      access.type !== "PLAY" ||
+      !(await this.repository.canAccessPlay(eventId, viewerUserId))
+    ) {
+      throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    }
+    return this.getPublic(eventId);
   }
 
-  cancelRsvp(userId: string, eventId: string) {
-    return this.rsvps.cancel(eventId, userId);
+  async getVisible(eventId: string, viewerUserId?: string) {
+    const access = await this.repository.access(eventId);
+    if (!access) throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    if (
+      access.type === "PLAY" &&
+      (!viewerUserId || !(await this.repository.canAccessPlay(eventId, viewerUserId)))
+    ) {
+      throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    }
+    return this.getPublic(eventId);
   }
 
-  async cancelEvent(userId: string, eventId: string, requestId: string) {
-    const communityId = await this.repo.communityIdForEvent(eventId);
-    if (!communityId) throw new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
-    await this.communities.requireManager(userId, communityId);
-    return this.uow.run(async (tx) => {
-      const cancelled = await this.repo.cancel(eventId, userId, requestId, tx);
-      for (const paymentIntentId of cancelled.pendingPaymentIntentIds) {
-        await this.payments.cancelPendingIntent(paymentIntentId, tx);
+  async getManaged(userId: string, eventId: string) {
+    await this.requireManage(userId, eventId);
+    return this.getPublic(eventId);
+  }
+
+  async requireCulturalManage(userId: string, eventId: string): Promise<void> {
+    const access = await this.requireManage(userId, eventId);
+    if (
+      access.type !== "WATCH" ||
+      access.watchKind !== "CULTURAL" ||
+      access.status !== "PUBLISHED" ||
+      !access.placeId
+    ) {
+      throw new EventError("EVENT_NOT_FOUND", "Active Cultural event not found");
+    }
+    if (!(await this.places.isVerifiedOwner(access.placeId, userId))) {
+      throw new EventError(
+        "WATCH_CULTURAL_OWNER_REQUIRED",
+        "Only a verified owner of this Place can manage Cultural events",
+      );
+    }
+  }
+
+  async requirePublicCultural(eventId: string): Promise<void> {
+    const event = await this.getPublicEvent(eventId);
+    if (event.watchDetails?.kind !== "CULTURAL") {
+      throw new EventError("EVENT_NOT_FOUND", "Cultural event not found");
+    }
+  }
+
+  async requireMatchManage(userId: string, eventId: string): Promise<void> {
+    const access = await this.requireManage(userId, eventId);
+    if (access.type !== "WATCH" || access.watchKind !== "MATCH" || access.status !== "PUBLISHED") {
+      throw new EventError("EVENT_NOT_FOUND", "Active Match event not found");
+    }
+  }
+
+  async requirePublicMatch(eventId: string): Promise<void> {
+    const event = await this.getPublicEvent(eventId);
+    if (event.watchDetails?.kind !== "MATCH")
+      throw new EventError("EVENT_NOT_FOUND", "Match event not found");
+  }
+
+  listManagedPlayEvents(userId: string) {
+    return this.repository.listManagedPlayEvents(userId);
+  }
+
+  async getMyRsvp(userId: string, eventId: string) {
+    const access = await this.repository.access(eventId);
+    if (!access) throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    if (access.type === "PLAY" && !(await this.repository.canAccessPlay(eventId, userId))) {
+      throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    }
+    const rsvp = await this.repository.getRsvp(eventId, userId);
+    const isCreator = access.createdByUserId === userId;
+    const active = access.status === "PUBLISHED";
+    const checkInOpensAt = eventCheckInOpensAt(access.startsAt);
+    const now = new Date();
+    const attended = rsvp?.status === "ATTENDED";
+    const canJoin = active && !isCreator && (!rsvp || rsvp.status === "CANCELLED");
+    const canCancelRsvp =
+      active && !isCreator && Boolean(rsvp && ["CONFIRMED", "WAITLISTED"].includes(rsvp.status));
+    const canCheckIn =
+      active && !isCreator && rsvp?.status === "CONFIRMED" && now >= checkInOpensAt;
+
+    let checkInUnavailableReason: string | null = null;
+    if (!canCheckIn) {
+      if (isCreator) checkInUnavailableReason = "CREATOR";
+      else if (!active) checkInUnavailableReason = "EVENT_INACTIVE";
+      else if (attended) checkInUnavailableReason = "ALREADY_ATTENDED";
+      else if (!rsvp) checkInUnavailableReason = "NO_RSVP";
+      else if (rsvp.status === "WAITLISTED") checkInUnavailableReason = "WAITLISTED";
+      else if (rsvp.status === "CANCELLED") checkInUnavailableReason = "CANCELLED";
+      else if (rsvp.status === "CONFIRMED" && now < checkInOpensAt)
+        checkInUnavailableReason = "TOO_EARLY";
+      else checkInUnavailableReason = "RSVP_NOT_ELIGIBLE";
+    }
+
+    return {
+      rsvp,
+      actions: {
+        isCreator,
+        canJoin,
+        canCancelRsvp,
+        canCheckIn,
+        checkInOpensAt: checkInOpensAt.toISOString(),
+        attended,
+        checkInUnavailableReason,
+      },
+    };
+  }
+
+  async requireMemberContent(userId: string, eventId: string): Promise<void> {
+    if (!(await this.repository.canViewMemberContent(eventId, userId))) {
+      throw new EventError(
+        "EVENT_MEMBER_CONTENT_FORBIDDEN",
+        "Event participation or management access required",
+      );
+    }
+  }
+
+  async formationRoster(userId: string, eventId: string) {
+    await this.requireMemberContent(userId, eventId);
+    return { players: await this.repository.formationRoster(eventId) };
+  }
+
+  async create(userId: string, input: EventCreateInput) {
+    if (input.type === "PLAY") {
+      if (!input.communityId) throw new EventError("COMMUNITY_REQUIRED", "Community is required");
+      await this.communities.requireCoach(input.communityId, userId);
+      if (input.placeId) {
+        if (!this.pitch) {
+          throw new EventError("PLACE_REQUIRED", "Pitch validation is unavailable for this game");
+        }
+        await this.pitch.getApproved(input.placeId);
       }
-      return cancelled.event;
-    });
+    } else {
+      if (!input.placeId) throw new EventError("PLACE_REQUIRED", "Approved Place is required");
+      await this.places.getPublic(input.placeId);
+      if (
+        input.watch?.kind === "CULTURAL" &&
+        !(await this.places.isVerifiedOwner(input.placeId, userId))
+      ) {
+        throw new EventError(
+          "WATCH_CULTURAL_OWNER_REQUIRED",
+          "Only a verified owner of this Place can publish Cultural events",
+        );
+      }
+    }
+    if (input.entryFeeMinor > 0) {
+      throw new EventError(
+        "EVENT_PAYMENTS_NOT_ENABLED",
+        "Paid RSVP will be enabled by the Payments slice",
+      );
+    }
+    return this.repository.create(userId, input);
+  }
+
+  async update(userId: string, eventId: string, input: EventUpdateInput) {
+    const access = await this.requireManage(userId, eventId);
+    if (access.status !== "PUBLISHED")
+      throw new EventError("EVENT_NOT_EDITABLE", "Only published events can be edited");
+    if (access.type === "PLAY" && input.watch) {
+      throw new EventError("EVENT_NOT_EDITABLE", "Watch settings are not valid for a Play event");
+    }
+    if (access.type === "WATCH" && input.play) {
+      throw new EventError("EVENT_NOT_EDITABLE", "Play settings are not valid for a Watch event");
+    }
+    if (
+      access.type === "WATCH" &&
+      access.placeId &&
+      access.watchKind === "CULTURAL" &&
+      !(await this.places.isVerifiedOwner(access.placeId, userId))
+    ) {
+      throw new EventError(
+        "WATCH_CULTURAL_OWNER_REQUIRED",
+        "Only a verified owner of this Place can manage Cultural events",
+      );
+    }
+    try {
+      return await this.repository.update(eventId, input);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_NOT_EDITABLE")
+        throw new EventError("EVENT_NOT_EDITABLE", "Only published events can be edited");
+      if (error instanceof Error && error.message === "EVENT_TIME_INVALID")
+        throw new EventError("EVENT_TIME_INVALID", "Event end time must be after start time");
+      if (error instanceof Error && error.message === "WATCH_EVENT_KIND_IMMUTABLE")
+        throw new EventError(
+          "WATCH_EVENT_KIND_IMMUTABLE",
+          "A Watch event cannot change between Match and Cultural after publishing",
+        );
+      throw error;
+    }
+  }
+
+  async cancel(userId: string, eventId: string) {
+    const access = await this.requireManage(userId, eventId);
+    if (access.status !== "PUBLISHED")
+      throw new EventError("EVENT_NOT_CANCELLABLE", "Event is not active");
+    try {
+      return await this.repository.cancel(eventId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_NOT_CANCELLABLE")
+        throw new EventError("EVENT_NOT_CANCELLABLE", "Event is not active");
+      throw error;
+    }
+  }
+
+  async complete(userId: string, eventId: string) {
+    const access = await this.requireManage(userId, eventId);
+    if (access.status !== "PUBLISHED")
+      throw new EventError("EVENT_NOT_COMPLETABLE", "Event is not active");
+    try {
+      return await this.repository.complete(eventId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_NOT_COMPLETABLE")
+        throw new EventError("EVENT_NOT_COMPLETABLE", "Event is not active");
+      throw error;
+    }
+  }
+
+  async join(userId: string, eventId: string) {
+    const access = await this.repository.access(eventId);
+    if (!access || access.status !== "PUBLISHED")
+      throw new EventError("EVENT_NOT_FOUND", "Active event not found");
+    if (access.type === "PLAY" && !(await this.repository.canAccessPlay(eventId, userId))) {
+      throw new EventError("EVENT_NOT_FOUND", "Active event not found");
+    }
+    if (access.createdByUserId === userId) {
+      throw new EventError(
+        "EVENT_CREATOR_PARTICIPATION_FORBIDDEN",
+        "Event creator does not join through participant RSVP",
+      );
+    }
+    if (access.entryFeeMinor > 0n)
+      throw new EventError(
+        "EVENT_PAYMENTS_NOT_ENABLED",
+        "Paid RSVP will be enabled by the Payments slice",
+      );
+    try {
+      return await this.repository.join(eventId, userId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_FULL")
+        throw new EventError("EVENT_FULL", "Event is full and waitlist is disabled");
+      if (error instanceof Error && error.message === "EVENT_NOT_ACTIVE")
+        throw new EventError("EVENT_NOT_ACTIVE", "Event is no longer open for RSVP");
+      if (error instanceof Error && error.message === "EVENT_CREATOR_PARTICIPATION_FORBIDDEN")
+        throw new EventError(
+          "EVENT_CREATOR_PARTICIPATION_FORBIDDEN",
+          "Event creator does not join through participant RSVP",
+        );
+      throw error;
+    }
+  }
+
+  async cancelRsvp(userId: string, eventId: string) {
+    const access = await this.repository.access(eventId);
+    if (!access) throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    if (access.type === "PLAY" && !(await this.repository.canAccessPlay(eventId, userId))) {
+      throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    }
+    if (access.createdByUserId === userId) {
+      throw new EventError(
+        "EVENT_CREATOR_PARTICIPATION_FORBIDDEN",
+        "Event creator does not cancel participant RSVP",
+      );
+    }
+    try {
+      return await this.repository.cancelRsvp(eventId, userId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "RSVP_ALREADY_ATTENDED")
+        throw new EventError("RSVP_ALREADY_ATTENDED", "An attended RSVP cannot be cancelled");
+      throw error;
+    }
+  }
+
+  async invitePlayer(userId: string, eventId: string, targetUserId: string) {
+    const access = await this.requireManage(userId, eventId);
+    if (access.type !== "PLAY" || access.status !== "PUBLISHED") {
+      throw new EventError(
+        "EVENT_INVITE_NOT_AVAILABLE",
+        "Only an active Play event can invite players",
+      );
+    }
+    if (targetUserId === userId) {
+      throw new EventError("EVENT_INVITE_SELF", "You cannot invite yourself to your own event");
+    }
+    const existingRsvp = await this.repository.getRsvp(eventId, targetUserId);
+    if (existingRsvp && ["CONFIRMED", "WAITLISTED", "ATTENDED"].includes(existingRsvp.status)) {
+      throw new EventError("EVENT_INVITE_ALREADY_JOINED", "This player is already in the event");
+    }
+    try {
+      return await this.repository.upsertPlayerInvite(eventId, targetUserId, userId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_INVITE_NOT_AVAILABLE")
+        throw new EventError(
+          "EVENT_INVITE_NOT_AVAILABLE",
+          "Only an active Play event can invite players",
+        );
+      if (error instanceof Error && error.message === "EVENT_INVITE_ALREADY_JOINED")
+        throw new EventError("EVENT_INVITE_ALREADY_JOINED", "This player is already in the event");
+      throw error;
+    }
+  }
+
+  incomingPlayerInvites(userId: string) {
+    return this.repository.listIncomingPlayerInvites(userId);
+  }
+
+  pendingPlayerInvitesForManager(userId: string) {
+    return this.repository.listPendingPlayerInvitesForManager(userId);
+  }
+
+  async acceptPlayerInvite(userId: string, inviteId: string) {
+    const invite = await this.repository.getPlayerInviteForTarget(inviteId, userId);
+    if (!invite) throw new EventError("EVENT_INVITE_NOT_FOUND", "Event invitation not found");
+    if (invite.status !== "PENDING") {
+      throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is already closed");
+    }
+    try {
+      const accepted = await this.repository.acceptPlayerInvite(inviteId, userId);
+      if (!accepted) {
+        throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is already closed");
+      }
+      return accepted;
+    } catch (error) {
+      if (error instanceof EventError) throw error;
+      if (error instanceof Error && error.message === "EVENT_FULL") {
+        throw new EventError("EVENT_FULL", "Event is full and waitlist is disabled");
+      }
+      if (error instanceof Error && error.message === "EVENT_NOT_ACTIVE") {
+        throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is no longer active");
+      }
+      if (error instanceof Error && error.message === "EVENT_CREATOR_PARTICIPATION_FORBIDDEN") {
+        throw new EventError(
+          "EVENT_CREATOR_PARTICIPATION_FORBIDDEN",
+          "Event creator does not join through participant RSVP",
+        );
+      }
+      if (error instanceof Error && error.message === "EVENT_INVITE_STATE_CHANGED") {
+        throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is already closed");
+      }
+      throw error;
+    }
+  }
+
+  async declinePlayerInvite(userId: string, inviteId: string) {
+    const invite = await this.repository.getPlayerInviteForTarget(inviteId, userId);
+    if (!invite) throw new EventError("EVENT_INVITE_NOT_FOUND", "Event invitation not found");
+    if (invite.status !== "PENDING") {
+      throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is already closed");
+    }
+    const declined = await this.repository.declinePlayerInvite(inviteId, userId);
+    if (!declined) {
+      throw new EventError("EVENT_INVITE_CLOSED", "This event invitation is already closed");
+    }
+    return { invite: declined };
+  }
+
+  async createFormation(userId: string, eventId: string, input: EventFormationInput) {
+    const access = await this.requireManage(userId, eventId);
+    if (access.type !== "PLAY" || !access.playFormat) {
+      throw new EventError(
+        "EVENT_FORMATION_INVALID_CONTEXT",
+        "Formations are available only for Play events",
+      );
+    }
+    if (input.format !== access.playFormat) {
+      throw new EventError(
+        "EVENT_FORMATION_FORMAT_MISMATCH",
+        "Formation format must match the Event format",
+      );
+    }
+    const expectedTeamSize = FOOTBALL_FORMAT_PLAYER_COUNTS[access.playFormat];
+    const teamACount = input.slots.filter((slot) => slot.team === "A").length;
+    const teamBCount = input.slots.filter((slot) => slot.team === "B").length;
+    if (teamACount !== expectedTeamSize || teamBCount !== expectedTeamSize) {
+      throw new EventError(
+        "EVENT_FORMATION_INVALID_SLOT_COUNT",
+        `Formation must contain exactly ${expectedTeamSize} slots per team`,
+      );
+    }
+    const roster = await this.repository.formationRoster(eventId);
+    const allowed = new Set(roster.map((player) => player.userId));
+    const used = new Set<string>();
+    for (const slot of input.slots) {
+      if (!slot.userId) continue;
+      if (!allowed.has(slot.userId)) {
+        throw new EventError(
+          "EVENT_FORMATION_INVALID_PLAYER",
+          "Formation players must have a confirmed or attended RSVP for this event",
+        );
+      }
+      if (used.has(slot.userId)) {
+        throw new EventError(
+          "EVENT_FORMATION_DUPLICATE_PLAYER",
+          "A player can appear only once in an event formation",
+        );
+      }
+      used.add(slot.userId);
+    }
+    return this.repository.createFormation(userId, eventId, input);
+  }
+
+  async listFormations(userId: string, eventId: string) {
+    const access = await this.repository.access(eventId);
+    if (!access) throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    await this.requireMemberContent(userId, eventId);
+    return this.repository.listFormations(eventId, await this.canManage(userId, access));
+  }
+
+  async checkIn(
+    userId: string,
+    eventId: string,
+    latitude?: number | null,
+    longitude?: number | null,
+  ) {
+    try {
+      return await this.repository.checkIn(eventId, userId, latitude, longitude);
+    } catch (error) {
+      if (error instanceof Error && error.message === "EVENT_CREATOR_PARTICIPATION_FORBIDDEN") {
+        throw new EventError(
+          "EVENT_CREATOR_PARTICIPATION_FORBIDDEN",
+          "Event creator does not use participant check-in",
+        );
+      }
+      if (error instanceof Error && error.message === "EVENT_NOT_ACTIVE") {
+        throw new EventError("EVENT_NOT_ACTIVE", "Event is not active for check-in");
+      }
+      if (error instanceof Error && error.message === "EVENT_CHECK_IN_NOT_OPEN") {
+        throw new EventError(
+          "EVENT_CHECK_IN_NOT_OPEN",
+          "Check-in opens 60 minutes before the Event starts",
+        );
+      }
+      if (error instanceof Error && error.message === "EVENT_CHECK_IN_REQUIRES_CONFIRMED_RSVP") {
+        throw new EventError(
+          "EVENT_CHECK_IN_REQUIRES_CONFIRMED_RSVP",
+          "Confirmed RSVP required for check-in",
+        );
+      }
+      throw error;
+    }
+  }
+
+  async chat(userId: string, eventId: string) {
+    const messages = await this.repository.listChat(eventId, userId);
+    if (!messages)
+      throw new EventError("EVENT_CHAT_FORBIDDEN", "Active RSVP and open chat window required");
+    return messages;
+  }
+
+  async postChat(userId: string, eventId: string, body: string) {
+    const message = await this.repository.postChat(eventId, userId, body);
+    if (!message)
+      throw new EventError("EVENT_CHAT_FORBIDDEN", "Active RSVP and open chat window required");
+    return message;
+  }
+
+  private async canManage(userId: string, access: EventAccessRecord): Promise<boolean> {
+    if (access.createdByUserId === userId) return true;
+    if (access.type !== "PLAY" || !access.communityId) return false;
+    try {
+      await this.communities.requireCoach(access.communityId, userId);
+      return true;
+    } catch (error) {
+      if (hasErrorCode(error, "COMMUNITY_COACH_REQUIRED")) return false;
+      throw error;
+    }
+  }
+
+  private async requireManage(userId: string, eventId: string) {
+    const access = await this.repository.access(eventId);
+    if (!access) throw new EventError("EVENT_NOT_FOUND", "Event not found");
+    if (await this.canManage(userId, access)) return access;
+    throw new EventError("EVENT_MANAGE_FORBIDDEN", "Only the Watch event creator can manage it");
   }
 }

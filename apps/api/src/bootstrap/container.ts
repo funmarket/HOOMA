@@ -1,189 +1,518 @@
-import { env } from '../config/env.js';
-import { buildDatabase } from '../infrastructure/database/prisma.js';
-import { PrismaUnitOfWork } from '../infrastructure/database/unit-of-work.js';
-import { InMemoryRateLimitStore } from '../infrastructure/rate-limit/rate-limit-store.js';
-import { RedisRuntime } from '../infrastructure/redis/client.js';
-import { HttpTelegramBotApi } from '../infrastructure/telegram/bot-api.js';
-
-import { PrismaIdentityRepository } from '../modules/identity/infrastructure/prisma-identity.repository.js';
-import { IdentityService } from '../modules/identity/application/identity.service.js';
-import { PrismaAuthRepository } from '../modules/auth/infrastructure/prisma-auth.repository.js';
-import { AuthService } from '../modules/auth/application/auth.service.js';
-import { PrismaCommunityRepository } from '../modules/communities/infrastructure/prisma-community.repository.js';
-import { PrismaMembershipAccessRepository } from '../modules/communities/infrastructure/prisma-membership-access.repository.js';
-import { CommunityService } from '../modules/communities/application/community.service.js';
+import { MediaProcessingAthletesPhotoOptimizer } from "../modules/athletes/infrastructure/media-processing-athletes-photo-optimizer.js";
+import { MediaProcessingAthletesCalendarMediaProcessor } from "../modules/athletes/infrastructure/media-processing-athletes-calendar-media-processor.js";
+import type { ApiConfig } from "@hooma/config";
+import { getDatabaseClient } from "@hooma/database";
 import {
-  PrismaEventRepository,
-  PrismaRsvpRepository,
-} from '../modules/events/infrastructure/prisma-event.repository.js';
-import { EventService } from '../modules/events/application/event.service.js';
-import { RsvpService } from '../modules/events/application/rsvp.service.js';
-import { PrismaPaymentRepository } from '../modules/payments/infrastructure/prisma-payment.repository.js';
-import { PaymentService } from '../modules/payments/application/payment.service.js';
-import { PrismaRequestRepository } from '../modules/requests/infrastructure/prisma-request.repository.js';
-import { RequestService } from '../modules/requests/application/request.service.js';
-import { PrismaRideRepository } from '../modules/rides/infrastructure/prisma-ride.repository.js';
-import { RideService } from '../modules/rides/application/ride.service.js';
-import { PrismaFundraiserRepository } from '../modules/fundraising/infrastructure/prisma-fundraiser.repository.js';
-import { FundraiserService } from '../modules/fundraising/application/fundraiser.service.js';
-import { PrismaWatchRepository } from '../modules/watch/infrastructure/prisma-watch.repository.js';
-import { WatchService } from '../modules/watch/application/watch.service.js';
-import { PrismaPlaceRepository } from '../modules/places/infrastructure/prisma-place.repository.js';
-import { PlaceService } from '../modules/places/application/place.service.js';
-import { PrismaPitchRepository } from '../modules/pitch/infrastructure/prisma-pitch.repository.js';
-import { PitchService } from '../modules/pitch/application/pitch.service.js';
-import { PrismaGamerGameRepository } from '../modules/gamers/infrastructure/prisma-gamer-game.repository.js';
-import { GamerService } from '../modules/gamers/application/gamer.service.js';
-import { PrismaPlayRepository } from '../modules/play/infrastructure/prisma-play.repository.js';
-import { PlayService } from '../modules/play/application/play.service.js';
-import { PrismaChatRepository } from '../modules/chat/infrastructure/prisma-chat.repository.js';
-import { ChatService } from '../modules/chat/application/chat.service.js';
-import { RedisWhistleStore } from '../modules/whistle/infrastructure/redis-whistle.store.js';
-import { WhistleService } from '../modules/whistle/application/whistle.service.js';
-import { PrismaAdminReadRepository } from '../modules/admin/infrastructure/prisma-admin-read.repository.js';
-import { AdminService } from '../modules/admin/application/admin.service.js';
-import { PrismaPlatformAdminRepository } from '../modules/platform-admin/infrastructure/prisma-platform-admin.repository.js';
-import { PlatformAdminService } from '../modules/platform-admin/application/platform-admin.service.js';
-import { PrismaTeamRepository } from '../modules/teams/infrastructure/prisma-team.repository.js';
-import { PrismaTeamAuthorityRepository } from '../modules/teams/infrastructure/prisma-team-authority.repository.js';
-import { PrismaTeamMemberReadRepository } from '../modules/teams/infrastructure/prisma-team-member-read.repository.js';
-import { PrismaTeamRosterRepository } from '../modules/teams/infrastructure/prisma-team-roster.repository.js';
-import { TeamService } from '../modules/teams/application/team.service.js';
+  S3ObjectStorage,
+  type ObjectStorage,
+  type ObjectStorageReadinessProbe,
+} from "@hooma/storage";
+import { RedisClient } from "../infrastructure/redis/redis-client.js";
+import { RedisApiRateLimiter } from "../http/rate-limit/redis-api-rate-limiter.js";
+import { IdentityAdminService } from "../modules/identity/application/identity-admin.service.js";
+import { IdentityService } from "../modules/identity/application/identity.service.js";
+import { AvatarService } from "../modules/identity/application/avatar.service.js";
+import { PrismaAvatarRepository } from "../modules/identity/infrastructure/prisma-avatar.repository.js";
+import { PasswordRecoveryService } from "../modules/identity/application/password-recovery.service.js";
+import { PrismaIdentityAdminRepository } from "../modules/identity/infrastructure/prisma-identity-admin.repository.js";
+import { PrismaIdentityRepository } from "../modules/identity/infrastructure/prisma-identity.repository.js";
+import { PrismaPasswordRecoveryRepository } from "../modules/identity/infrastructure/prisma-password-recovery.repository.js";
+import { PrismaCanonicalUserReader } from "../modules/identity/infrastructure/prisma-canonical-user.reader.js";
+import { PrismaUserPresentationReader } from "../modules/identity/infrastructure/prisma-user-presentation.reader.js";
+import { PrismaUserLastSeenReader } from "../modules/identity/infrastructure/prisma-user-last-seen.reader.js";
+import { PrismaWebSessionActivity } from "../modules/identity/infrastructure/prisma-web-session-activity.js";
+import { PrismaPlatformAdminRepository } from "../modules/platform-admin/infrastructure/prisma-platform-admin.repository.js";
+import { PlatformAdminService } from "../modules/platform-admin/application/platform-admin.service.js";
+import { PageBannerService } from "../modules/page-banner/application/page-banner.service.js";
+import { PrismaPageBannerRepository } from "../modules/page-banner/infrastructure/prisma-page-banner.repository.js";
+import { PlaceMediaService } from "../modules/places/application/place-media.service.js";
+import { PlaceService } from "../modules/places/application/place.service.js";
+import { HttpExternalPlaceImageResolver } from "../modules/places/infrastructure/http-external-place-image-resolver.js";
+import { PrismaPlaceRepository } from "../modules/places/infrastructure/prisma-place.repository.js";
+import { MediaProcessingPlaceImageProcessor } from "../modules/places/infrastructure/media-processing-place-image-processor.js";
+import { ApprovedPitchReader } from "../modules/pitch/application/approved-pitch.reader.js";
+import { PitchOwnerService } from "../modules/pitch/application/pitch-owner.service.js";
+import { PitchModerationService } from "../modules/pitch/application/pitch-moderation.service.js";
+import { PitchSuggestionService } from "../modules/pitch/application/pitch-suggestion.service.js";
+import { PrismaPitchRepository } from "../modules/pitch/infrastructure/prisma-pitch.repository.js";
+import { CommunityIdentityMediaService } from "../modules/communities/application/community-identity-media.service.js";
+import { CommunityIdentityImageProcessor } from "../modules/communities/infrastructure/community-identity-image-processor.js";
+import { CommunityService } from "../modules/communities/application/community.service.js";
+import { PrismaCommunityRepository } from "../modules/communities/infrastructure/prisma-community.repository.js";
+import { AthletesCalendarService } from "../modules/athletes/application/athletes-calendar.service.js";
+import { AthletesHeroService } from "../modules/athletes/application/athletes-hero.service.js";
+import { AthletesPhotoService } from "../modules/athletes/application/athletes-photo.service.js";
+import { AthletesIdentityMediaService } from "../modules/athletes/application/athletes-identity-media.service.js";
+import { AthletesIdentityImageProcessor } from "../modules/athletes/infrastructure/athletes-identity-image-processor.js";
+import { PrismaAthletesIdentityMediaRepository } from "../modules/athletes/infrastructure/prisma-athletes-identity-media.repository.js";
+import { AthletesService } from "../modules/athletes/application/athletes.service.js";
+import { PrismaAthletesCalendarRepository } from "../modules/athletes/infrastructure/prisma-athletes-calendar.repository.js";
+import { PrismaAthletesPhotoRepository } from "../modules/athletes/infrastructure/prisma-athletes-photo.repository.js";
+import { PrismaAthletesRepository } from "../modules/athletes/infrastructure/prisma-athletes.repository.js";
+import { TeamService } from "../modules/teams/application/team.service.js";
+import { TeamIdentityMediaService } from "../modules/teams/application/team-identity-media.service.js";
+import { TeamIdentityImageProcessor } from "../modules/teams/infrastructure/team-identity-image-processor.js";
+import { PrismaTeamIdentityMediaRepository } from "../modules/teams/infrastructure/prisma-team-identity-media.repository.js";
+import { PrismaTeamLifecycleRepository } from "../modules/teams/infrastructure/prisma-team-lifecycle.repository.js";
+import { PrismaTeamRepository } from "../modules/teams/infrastructure/prisma-team.repository.js";
+import { EventService } from "../modules/events/application/event.service.js";
+import { WatchCulturalPosterService } from "../modules/events/application/watch-cultural-poster.service.js";
+import { PrismaEventRepository } from "../modules/events/infrastructure/prisma-event.repository.js";
+import { PrismaWatchCulturalPosterRepository } from "../modules/events/infrastructure/prisma-watch-cultural-poster.repository.js";
+import { WatchMatchLogoService } from "../modules/events/application/watch-match-logo.service.js";
+import { PrismaWatchMatchLogoRepository } from "../modules/events/infrastructure/prisma-watch-match-logo.repository.js";
+import { PrismaAuditWriter } from "../modules/audit/infrastructure/prisma-audit-writer.js";
+import { PrismaAuditReader } from "../modules/audit/infrastructure/prisma-audit-reader.js";
+import { GamerMatchService } from "../modules/gamers/application/gamer-match.service.js";
+import { GamerService } from "../modules/gamers/application/gamer.service.js";
+import { PrismaGamerChallengeRepository } from "../modules/gamers/infrastructure/prisma-gamer-challenge.repository.js";
+import { PrismaGamerEligibilityRepository } from "../modules/gamers/infrastructure/prisma-gamer-eligibility.repository.js";
+import { PrismaGamerGameRepository } from "../modules/gamers/infrastructure/prisma-gamer-game.repository.js";
+import { PrismaGamerMatchRepository } from "../modules/gamers/infrastructure/prisma-gamer-match.repository.js";
+import { PrismaGamerProfileRepository } from "../modules/gamers/infrastructure/prisma-gamer-profile.repository.js";
+import { PlayService } from "../modules/play/application/play.service.js";
+import { PrismaPlayPlayerListingRepository } from "../modules/play/infrastructure/prisma-play.repository.js";
+import { RequestMediaService } from "../modules/requests/application/request-media.service.js";
+import { RequestService } from "../modules/requests/application/request.service.js";
+import { PrismaRequestImageRepository } from "../modules/requests/infrastructure/prisma-request-image.repository.js";
+import { PrismaRequestRepository } from "../modules/requests/infrastructure/prisma-request.repository.js";
+import { MediaProcessingRequestImageProcessor } from "../modules/requests/infrastructure/media-processing-request-image-processor.js";
+import { HelpTaxonomyService } from "../modules/help-taxonomy/application/help-taxonomy.service.js";
+import { PrismaHelpTaxonomyRepository } from "../modules/help-taxonomy/infrastructure/prisma-help-taxonomy.repository.js";
+import { RideCommunityInteractionService } from "../modules/rides/application/ride-community-interaction.service.js";
+import { RideService } from "../modules/rides/application/ride.service.js";
+import { PrismaRideCommunityInteractionRepository } from "../modules/rides/infrastructure/prisma-ride-community-interaction.repository.js";
+import {
+  PrismaRideOfferRepository,
+  PrismaRideRequestRepository,
+} from "../modules/rides/infrastructure/prisma-ride.repository.js";
+import { PrismaRideReferenceReader } from "../modules/rides/infrastructure/prisma-ride-reference.readers.js";
+import { PrismaRideVehiclePhotoRepository } from "../modules/rides/infrastructure/prisma-ride-vehicle-photo.repository.js";
+import { GoogleRideStaticMapProvider } from "../modules/rides/infrastructure/google-ride-static-map-provider.js";
+import { StadiaRideStaticMapProvider } from "../modules/rides/infrastructure/stadia-ride-static-map-provider.js";
+import { WhistleService } from "../modules/whistle/application/whistle.service.js";
+import { PrismaWhistleRepository } from "../modules/whistle/infrastructure/prisma-whistle.repository.js";
+import { RedisWhistleStore } from "../modules/whistle/infrastructure/redis-whistle-store.js";
+import { UserNotificationService } from "../modules/notifications/application/user-notification.service.js";
+import { PrismaUserNotificationRepository } from "../modules/notifications/infrastructure/prisma-user-notification.repository.js";
+import { DiscoveryService } from "../modules/discovery/application/discovery.service.js";
+import { PrismaDiscoveryRepository } from "../modules/discovery/infrastructure/prisma-discovery.repository.js";
+import { ReadinessService } from "../modules/system/application/readiness.service.js";
+import { PrismaReadinessProbe } from "../modules/system/infrastructure/prisma-readiness.probe.js";
+import { RedisReadinessProbe } from "../modules/system/infrastructure/redis-readiness.probe.js";
+import { GearUpService } from "../modules/gear-up/application/gear-up.service.js";
+import { GearUpProductService } from "../modules/gear-up/application/gear-up-product.service.js";
+import { GearUpProductMediaService } from "../modules/gear-up/application/gear-up-product-media.service.js";
+import { GearUpSettingsService } from "../modules/gear-up/application/gear-up-settings.service.js";
+import { PrismaGearUpRepository } from "../modules/gear-up/infrastructure/prisma-gear-up.repository.js";
+import { PrismaGearUpProductRepository } from "../modules/gear-up/infrastructure/prisma-gear-up-product.repository.js";
+import { PrismaGearUpProductMediaRepository } from "../modules/gear-up/infrastructure/prisma-gear-up-product-media.repository.js";
+import { MediaProcessingGearUpProductImageProcessor } from "../modules/gear-up/infrastructure/media-processing-gear-up-product-image-processor.js";
+import { DonationService } from "../modules/donations/application/donation.service.js";
+import { PrismaDonationRepository } from "../modules/donations/infrastructure/prisma-donation.repository.js";
+import { DonationMediaService } from "../modules/donations/application/donation-media.service.js";
+import { MediaProcessingDonationImageProcessor } from "../modules/donations/infrastructure/media-processing-donation-image-processor.js";
+import { FundraisingService } from "../modules/fundraising/application/fundraising.service.js";
+import { FundraisingMediaService } from "../modules/fundraising/application/fundraising-media.service.js";
+import { PrismaFundraiserRepository } from "../modules/fundraising/infrastructure/prisma-fundraising.repository.js";
+import { MediaProcessingFundraiserCoverProcessor } from "../modules/fundraising/infrastructure/media-processing-fundraiser-cover-processor.js";
 
-export function buildContainer() {
-  const db = buildDatabase();
-  const uow = new PrismaUnitOfWork(db);
-  const rateLimitStore = new InMemoryRateLimitStore();
-  const redis = new RedisRuntime(env.REDIS_URL);
-  const telegram = new HttpTelegramBotApi();
+interface ContainerOverrides {
+  readonly objectStorage?: ObjectStorage | null;
+}
 
-  const identityRepository = new PrismaIdentityRepository(db);
-  const identity = new IdentityService(identityRepository);
-  const authRepository = new PrismaAuthRepository(db);
-  const auth = new AuthService(authRepository);
+function objectStorage(
+  config: ApiConfig,
+  overrides: ContainerOverrides = {},
+): ObjectStorage | null {
+  if ("objectStorage" in overrides) return overrides.objectStorage ?? null;
+  if (
+    !config.OBJECT_STORAGE_ENDPOINT ||
+    !config.OBJECT_STORAGE_REGION ||
+    !config.OBJECT_STORAGE_BUCKET ||
+    !config.OBJECT_STORAGE_ACCESS_KEY_ID ||
+    !config.OBJECT_STORAGE_SECRET_ACCESS_KEY
+  ) {
+    return null;
+  }
+  return new S3ObjectStorage({
+    endpoint: config.OBJECT_STORAGE_ENDPOINT,
+    region: config.OBJECT_STORAGE_REGION,
+    bucket: config.OBJECT_STORAGE_BUCKET,
+    accessKeyId: config.OBJECT_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: config.OBJECT_STORAGE_SECRET_ACCESS_KEY,
+    urlStyle: config.OBJECT_STORAGE_URL_STYLE,
+  });
+}
 
-  const communityRepository = new PrismaCommunityRepository(db);
-  const membershipAccessRepository = new PrismaMembershipAccessRepository(db);
-  const communities = new CommunityService(communityRepository, membershipAccessRepository);
+function objectStorageReadinessProbe(
+  storage: ObjectStorage | null,
+): ObjectStorageReadinessProbe | undefined {
+  if (storage && "check" in storage && typeof storage.check === "function") {
+    return storage as ObjectStorageReadinessProbe;
+  }
+  return undefined;
+}
 
-  const paymentRepository = new PrismaPaymentRepository(db);
-
-  const eventRepository = new PrismaEventRepository(db);
-  const rsvpRepository = new PrismaRsvpRepository();
-  const rsvps = new RsvpService(rsvpRepository, paymentRepository, uow);
-  const events = new EventService(eventRepository, rsvps, communities, paymentRepository, uow);
-
-  const requestRepository = new PrismaRequestRepository(db);
-  const requests = new RequestService(requestRepository, communities);
-
-  const rideRepository = new PrismaRideRepository(db);
-  const rides = new RideService(rideRepository, communities, paymentRepository, uow);
-
-  const fundraiserRepository = new PrismaFundraiserRepository(db);
-  const fundraising = new FundraiserService(
-    fundraiserRepository,
-    communities,
-    paymentRepository,
-    uow,
+export function createContainer(config: ApiConfig, overrides: ContainerOverrides = {}) {
+  const database = getDatabaseClient();
+  const redis = new RedisClient(config.REDIS_URL ?? "redis://localhost:6379");
+  const apiRateLimiter = new RedisApiRateLimiter(redis, {
+    keyPrefix: "hooma:api-rate-limit:v1",
+    limit: config.API_RATE_LIMIT_MAX_REQUESTS,
+    windowSeconds: config.API_RATE_LIMIT_WINDOW_SECONDS,
+  });
+  const storage = objectStorage(config, overrides);
+  const mediaStorageScope = storage ? config.MEDIA_STORAGE_SCOPE : undefined;
+  if (storage && !mediaStorageScope) {
+    throw new Error("MEDIA_STORAGE_SCOPE is required when object storage is configured");
+  }
+  const readinessService = new ReadinessService(
+    new PrismaReadinessProbe(database),
+    new RedisReadinessProbe(redis),
+    objectStorageReadinessProbe(storage),
+  );
+  const platformAdminRepository = new PrismaPlatformAdminRepository(
+    database,
+    new PrismaAuditWriter(database),
+    new PrismaAuditReader(database),
+  );
+  const platformAdminService = new PlatformAdminService(platformAdminRepository);
+  const pageBannerService = new PageBannerService(
+    new PrismaPageBannerRepository(database, new PrismaAuditWriter(database)),
+    platformAdminService,
+    storage,
+    mediaStorageScope ?? null,
+  );
+  const identityRepository = new PrismaIdentityRepository(database);
+  const webSessionActivity = new PrismaWebSessionActivity(database);
+  const identityService = new IdentityService(
+    identityRepository,
+    config,
+    platformAdminService,
+    webSessionActivity,
+  );
+  const avatarService = new AvatarService(
+    new PrismaAvatarRepository(database),
+    storage,
+    mediaStorageScope ?? null,
+  );
+  const canonicalUserReader = new PrismaCanonicalUserReader(database);
+  const userPresentationReader = new PrismaUserPresentationReader(database);
+  const userLastSeenReader = new PrismaUserLastSeenReader(database);
+  const userNotificationRepository = new PrismaUserNotificationRepository(database);
+  const userNotificationService = new UserNotificationService(userNotificationRepository);
+  const passwordRecoveryRepository = new PrismaPasswordRecoveryRepository(database);
+  const passwordRecoveryService = new PasswordRecoveryService(passwordRecoveryRepository, {
+    notify: ({ userId, createdAt, expiresAt }) =>
+      userNotificationService.notifyPasswordRecovery({
+        recipientUserId: userId,
+        createdAt,
+        expiresAt,
+      }),
+    requireActive: ({ userId, notificationId, now }) =>
+      userNotificationService.requireActivePasswordRecoveryNotification(
+        userId,
+        notificationId,
+        now,
+      ),
+    markRead: async (userId, notificationId) => {
+      await userNotificationService.markRead(userId, notificationId);
+    },
+  });
+  const identityAdminService = new IdentityAdminService(
+    new PrismaIdentityAdminRepository(database, new PrismaAuditWriter(database)),
+    platformAdminService,
+    userNotificationService,
   );
 
-  const payments = new PaymentService(
-    paymentRepository,
-    communities,
-    telegram,
-    uow,
-    rsvpRepository,
-    rideRepository,
-    fundraiserRepository,
+  const placeRepository = new PrismaPlaceRepository(database, new PrismaAuditWriter(database));
+  const placeImageResolver = new HttpExternalPlaceImageResolver();
+  const placeService = new PlaceService(placeRepository, platformAdminService, placeImageResolver);
+  const placeMediaService = new PlaceMediaService(
+    placeRepository,
+    platformAdminService,
+    placeImageResolver,
+    storage,
+    new MediaProcessingPlaceImageProcessor(),
+    mediaStorageScope ?? null,
+  );
+  const pitchRepository = new PrismaPitchRepository(database, new PrismaAuditWriter(database));
+  const approvedPitchReader = new ApprovedPitchReader(pitchRepository);
+  const pitchSuggestionService = new PitchSuggestionService(pitchRepository, placeImageResolver);
+  const pitchOwnerService = new PitchOwnerService(
+    pitchRepository,
+    placeService,
+    platformAdminService,
+  );
+  const pitchModerationService = new PitchModerationService(pitchRepository, platformAdminService);
+
+  const gearUpRepository = new PrismaGearUpRepository(database, new PrismaAuditWriter(database));
+  const gearUpProductRepository = new PrismaGearUpProductRepository(database);
+  const gearUpProductMediaRepository = new PrismaGearUpProductMediaRepository(database);
+  const gearUpService = new GearUpService(
+    gearUpRepository,
+    placeService,
+    platformAdminService,
+    placeImageResolver,
+  );
+  const gearUpProductService = new GearUpProductService(
+    gearUpProductRepository,
+    placeService,
+    platformAdminService,
+  );
+  const gearUpProductMediaService = new GearUpProductMediaService(
+    gearUpProductMediaRepository,
+    gearUpProductRepository,
+    placeService,
+    platformAdminService,
+    storage,
+    new MediaProcessingGearUpProductImageProcessor(),
+    mediaStorageScope ?? null,
+  );
+  const gearUpSettingsService = new GearUpSettingsService(
+    gearUpProductMediaRepository,
+    platformAdminService,
   );
 
-  const watchRepository = new PrismaWatchRepository(db);
-  const watch = new WatchService(watchRepository, communities);
-  const placeRepository = new PrismaPlaceRepository(db);
-  const places = new PlaceService(placeRepository, communities);
-  const pitchRepository = new PrismaPitchRepository(db);
-  const pitch = new PitchService(pitchRepository);
-  const gamerGameRepository = new PrismaGamerGameRepository(db);
-  const gamers = new GamerService(gamerGameRepository);
-
-  const playRepository = new PrismaPlayRepository(db);
-  const play = new PlayService(playRepository, communities);
-
-  const chatRepository = new PrismaChatRepository(db);
-  const chat = new ChatService(chatRepository, communities);
-
-  const whistleStore = new RedisWhistleStore(redis);
-  const whistles = new WhistleService(whistleStore, communities, identity);
-
-  const adminReadRepository = new PrismaAdminReadRepository(db);
-  const admin = new AdminService(adminReadRepository, communities, events);
-
-  const platformAdminRepository = new PrismaPlatformAdminRepository(db);
-  const platformAdmin = new PlatformAdminService(platformAdminRepository);
-
-  const teamRepository = new PrismaTeamRepository(db);
-  const teamAuthorityRepository = new PrismaTeamAuthorityRepository(db);
-  const teamMemberReadRepository = new PrismaTeamMemberReadRepository(db);
-  const teamRosterRepository = new PrismaTeamRosterRepository(db);
-  const teams = new TeamService(
+  const communityRepository = new PrismaCommunityRepository(database);
+  const communityService = new CommunityService(communityRepository, platformAdminService);
+  const communityIdentityMediaService = new CommunityIdentityMediaService(
+    communityService,
+    communityRepository,
+    storage,
+    mediaStorageScope ?? null,
+    new CommunityIdentityImageProcessor(),
+  );
+  const athletesRepository = new PrismaAthletesRepository(database);
+  const athletesService = new AthletesService(athletesRepository, userLastSeenReader);
+  const athletesIdentityMediaService = new AthletesIdentityMediaService(
+    athletesService,
+    new PrismaAthletesIdentityMediaRepository(database),
+    storage,
+    mediaStorageScope ?? null,
+    new AthletesIdentityImageProcessor(),
+  );
+  const athletesHeroService = new AthletesHeroService(storage);
+  const athletesCalendarRepository = new PrismaAthletesCalendarRepository(database);
+  const athletesCalendarService = new AthletesCalendarService(
+    athletesService,
+    athletesCalendarRepository,
+    athletesCalendarRepository,
+    storage,
+    mediaStorageScope ?? null,
+    new MediaProcessingAthletesCalendarMediaProcessor(),
+  );
+  const athletesPhotoRepository = new PrismaAthletesPhotoRepository(database);
+  const athletesPhotoService = new AthletesPhotoService(
+    athletesService,
+    athletesPhotoRepository,
+    athletesPhotoRepository,
+    storage,
+    mediaStorageScope ?? null,
+    new MediaProcessingAthletesPhotoOptimizer(),
+  );
+  const teamRepository = new PrismaTeamRepository(database);
+  const teamLifecycleRepository = new PrismaTeamLifecycleRepository(database);
+  const teamService = new TeamService(
     teamRepository,
-    teamAuthorityRepository,
-    teamRosterRepository,
-    teamMemberReadRepository,
+    communityService,
+    teamLifecycleRepository,
+    platformAdminService,
+    approvedPitchReader,
   );
+  const teamIdentityMediaService = new TeamIdentityMediaService(
+    teamService,
+    new PrismaTeamIdentityMediaRepository(database),
+    storage,
+    mediaStorageScope ?? null,
+    new TeamIdentityImageProcessor(),
+  );
+  const eventRepository = new PrismaEventRepository(database);
+  const eventService = new EventService(
+    eventRepository,
+    communityService,
+    placeService,
+    approvedPitchReader,
+  );
+  const watchCulturalPosterService = new WatchCulturalPosterService(
+    eventService,
+    new PrismaWatchCulturalPosterRepository(database),
+    storage,
+    mediaStorageScope ?? null,
+  );
+  const watchMatchLogoService = new WatchMatchLogoService(
+    eventService,
+    new PrismaWatchMatchLogoRepository(database),
+    storage,
+    mediaStorageScope ?? null,
+  );
+  const gamerGameRepository = new PrismaGamerGameRepository(database);
+  const gamerProfileRepository = new PrismaGamerProfileRepository(database);
+  const gamerChallengeRepository = new PrismaGamerChallengeRepository(database);
+  const gamerEligibilityRepository = new PrismaGamerEligibilityRepository(database);
+  const gamerMatchRepository = new PrismaGamerMatchRepository(
+    database,
+    new PrismaAuditWriter(database),
+  );
+  const gamerService = new GamerService(
+    gamerGameRepository,
+    gamerProfileRepository,
+    gamerChallengeRepository,
+    gamerEligibilityRepository,
+  );
+  const gamerMatchService = new GamerMatchService(
+    gamerGameRepository,
+    gamerChallengeRepository,
+    gamerMatchRepository,
+    storage,
+    platformAdminService,
+  );
+  const playRepository = new PrismaPlayPlayerListingRepository(database);
+  const playService = new PlayService(playRepository, teamService, eventService);
+  const requestRepository = new PrismaRequestRepository(database);
+  const donationRepository = new PrismaDonationRepository(database);
+  const requestImageRepository = new PrismaRequestImageRepository(database);
+  const helpTaxonomyRepository = new PrismaHelpTaxonomyRepository(database);
+  const donationService = new DonationService(
+    donationRepository,
+    donationRepository,
+    helpTaxonomyRepository,
+    userPresentationReader,
+  );
+  const donationMediaService = new DonationMediaService(
+    donationRepository,
+    donationRepository,
+    donationRepository,
+    storage,
+    new MediaProcessingDonationImageProcessor(),
+    mediaStorageScope ?? null,
+  );
+  const fundraisingRepository = new PrismaFundraiserRepository(database);
+  const fundraisingService = new FundraisingService(
+    fundraisingRepository,
+    fundraisingRepository,
+    userPresentationReader,
+  );
+  const fundraisingMediaService = new FundraisingMediaService(
+    fundraisingRepository,
+    fundraisingRepository,
+    storage,
+    new MediaProcessingFundraiserCoverProcessor(),
+    mediaStorageScope ?? null,
+  );
+  const requestService = new RequestService(
+    requestRepository,
+    requestRepository,
+    helpTaxonomyRepository,
+    userPresentationReader,
+  );
+  const requestMediaService = new RequestMediaService(
+    requestRepository,
+    requestRepository,
+    requestImageRepository,
+    storage,
+    new MediaProcessingRequestImageProcessor(),
+    mediaStorageScope ?? null,
+  );
+  const helpTaxonomyService = new HelpTaxonomyService(helpTaxonomyRepository);
+  const rideOfferRepository = new PrismaRideOfferRepository(database);
+  const rideRequestRepository = new PrismaRideRequestRepository(database);
+  const rideReferenceReader = new PrismaRideReferenceReader(database);
+  const rideVehiclePhotoRepository = new PrismaRideVehiclePhotoRepository(database);
+  const rideCommunityInteractionRepository = new PrismaRideCommunityInteractionRepository(database);
+  const rideStaticMapProvider =
+    config.RIDE_STATIC_MAP_PROVIDER === "google" && config.GOOGLE_MAPS_API_KEY
+      ? new GoogleRideStaticMapProvider({ apiKey: config.GOOGLE_MAPS_API_KEY })
+      : config.RIDE_STATIC_MAP_PROVIDER === "stadiamaps" && config.STADIA_MAPS_API_KEY
+        ? new StadiaRideStaticMapProvider({
+            apiKey: config.STADIA_MAPS_API_KEY,
+            style: config.RIDE_STATIC_MAP_STYLE,
+          })
+        : null;
+  const rideService = new RideService(
+    rideOfferRepository,
+    rideRequestRepository,
+    rideOfferRepository,
+    rideOfferRepository,
+    rideReferenceReader,
+    rideReferenceReader,
+    rideReferenceReader,
+    userPresentationReader,
+    rideVehiclePhotoRepository,
+    storage,
+    rideStaticMapProvider,
+  );
+  const rideCommunityInteractionService = new RideCommunityInteractionService(
+    rideCommunityInteractionRepository,
+    rideReferenceReader,
+    userPresentationReader,
+  );
+  const whistleRepository = new PrismaWhistleRepository(database);
+  const whistleStore = new RedisWhistleStore(redis);
+  const whistleService = new WhistleService(
+    whistleRepository,
+    whistleStore,
+    communityService,
+    eventService,
+    gamerService,
+    canonicalUserReader,
+    athletesService,
+    rideService,
+    userNotificationService,
+  );
+  const discoveryRepository = new PrismaDiscoveryRepository(database);
+  const discoveryService = new DiscoveryService(discoveryRepository);
 
   return {
-    db,
-    uow,
-    rateLimitStore,
+    database,
     redis,
-    telegram,
-    repositories: {
-      identity: identityRepository,
-      auth: authRepository,
-      communities: communityRepository,
-      membershipAccess: membershipAccessRepository,
-      events: eventRepository,
-      rsvps: rsvpRepository,
-      payments: paymentRepository,
-      requests: requestRepository,
-      rides: rideRepository,
-      fundraising: fundraiserRepository,
-      watch: watchRepository,
-      places: placeRepository,
-      pitch: pitchRepository,
-      gamerGames: gamerGameRepository,
-      play: playRepository,
-      chat: chatRepository,
-      adminRead: adminReadRepository,
-      platformAdmin: platformAdminRepository,
-      teams: teamRepository,
-      teamAuthority: teamAuthorityRepository,
-      teamMemberRead: teamMemberReadRepository,
-      teamRoster: teamRosterRepository,
-    },
-    services: {
-      identity,
-      auth,
-      communities,
-      events,
-      rsvps,
-      payments,
-      requests,
-      rides,
-      fundraising,
-      watch,
-      places,
-      pitch,
-      gamers,
-      play,
-      chat,
-      whistles,
-      admin,
-      platformAdmin,
-      teams,
-    },
+    apiRateLimiter,
+    readinessService,
+    identityService,
+    avatarService,
+    passwordRecoveryService,
+    identityAdminService,
+    platformAdminService,
+    pageBannerService,
+    placeService,
+    placeMediaService,
+    approvedPitchReader,
+    pitchSuggestionService,
+    pitchOwnerService,
+    pitchModerationService,
+    gearUpService,
+    gearUpProductService,
+    gearUpProductMediaService,
+    gearUpSettingsService,
+    communityService,
+    communityIdentityMediaService,
+    athletesService,
+    athletesHeroService,
+    athletesIdentityMediaService,
+    athletesCalendarService,
+    athletesPhotoService,
+    teamService,
+    teamIdentityMediaService,
+    eventService,
+    watchCulturalPosterService,
+    watchMatchLogoService,
+    gamerService,
+    gamerMatchService,
+    playService,
+    requestService,
+    requestMediaService,
+    donationService,
+    donationMediaService,
+    fundraisingService,
+    fundraisingMediaService,
+    helpTaxonomyService,
+    rideService,
+    rideCommunityInteractionService,
+    userNotificationService,
+    whistleService,
+    discoveryService,
   };
 }
 
-export type AppContainer = ReturnType<typeof buildContainer>;
+export type AppContainer = ReturnType<typeof createContainer>;

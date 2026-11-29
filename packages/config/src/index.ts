@@ -1,0 +1,155 @@
+import { z } from "zod";
+
+const nodeEnvironmentSchema = z.enum(["development", "test", "production"]);
+const mediaStorageScopeSchema = z.enum(["production", "staging", "development"]);
+const portSchema = z.coerce.number().int().positive().max(65535);
+const booleanEnvironmentSchema = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+const telegramUserIdSchema = z
+  .string()
+  .trim()
+  .regex(/^\d+$/, "Telegram user ID must contain digits only")
+  .optional();
+const objectStorageShape = {
+  OBJECT_STORAGE_ENDPOINT: z.string().url().optional(),
+  OBJECT_STORAGE_REGION: z.string().min(1).optional(),
+  OBJECT_STORAGE_BUCKET: z.string().min(1).optional(),
+  OBJECT_STORAGE_ACCESS_KEY_ID: z.string().min(1).optional(),
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  MEDIA_STORAGE_SCOPE: mediaStorageScopeSchema.optional(),
+  OBJECT_STORAGE_URL_STYLE: z.enum(["path", "virtual"]).default("path"),
+};
+
+const objectStorageEnvironmentShape = {
+  NODE_ENV: nodeEnvironmentSchema.default("development"),
+  ...objectStorageShape,
+};
+
+const apiEnvironmentSchema = z
+  .object({
+    NODE_ENV: nodeEnvironmentSchema.default("development"),
+    PORT: portSchema.optional(),
+    API_PORT: portSchema.default(3000),
+    DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().url().optional(),
+    API_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+    API_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().positive().default(6000),
+    API_RATE_LIMIT_AUTH_MAX_REQUESTS: z.coerce.number().int().positive().default(600),
+    API_RATE_LIMIT_PASSWORD_RECOVERY_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
+    API_RATE_LIMIT_WHISTLE_READ_MAX_REQUESTS: z.coerce.number().int().positive().default(600),
+    API_RATE_LIMIT_WHISTLE_WRITE_MAX_REQUESTS: z.coerce.number().int().positive().default(120),
+    API_RATE_LIMIT_DISCOVERY_MAX_REQUESTS: z.coerce.number().int().positive().default(600),
+    API_TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+    WEB_ORIGIN: z.string().url().default("http://localhost:5173"),
+    TELEGRAM_ORIGIN: z.string().url().default("http://localhost:5174"),
+    SESSION_COOKIE_NAME: z.string().min(1).default("hooma_session"),
+    SESSION_TTL_HOURS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(24 * 365)
+      .default(720),
+    TELEGRAM_BOT_TOKEN: z.string().default(""),
+    TELEGRAM_CONFIGURE_MENU: booleanEnvironmentSchema,
+    TELEGRAM_INIT_DATA_MAX_AGE_SECONDS: z.coerce.number().int().positive().default(86400),
+    STADIA_MAPS_API_KEY: z.string().default(""),
+    GOOGLE_MAPS_API_KEY: z.string().default(""),
+    RIDE_STATIC_MAP_PROVIDER: z.enum(["svg", "stadiamaps", "google"]).default("svg"),
+    RIDE_STATIC_MAP_STYLE: z.string().min(1).default("alidade_smooth_dark"),
+    PLATFORM_ADMIN_BOOTSTRAP_TELEGRAM_USER_ID: telegramUserIdSchema,
+    ...objectStorageShape,
+  })
+  .superRefine((value, context) => {
+    if (value.NODE_ENV === "production" && !value.TELEGRAM_BOT_TOKEN) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TELEGRAM_BOT_TOKEN"],
+        message: "TELEGRAM_BOT_TOKEN is required in production",
+      });
+    }
+    if (value.NODE_ENV === "production" && !value.REDIS_URL) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["REDIS_URL"],
+        message: "REDIS_URL is required in production for Whistle transient state",
+      });
+    }
+    if (value.NODE_ENV === "production" && !value.WEB_ORIGIN.startsWith("https://")) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["WEB_ORIGIN"],
+        message: "WEB_ORIGIN must be an explicit HTTPS origin in production",
+      });
+    }
+    if (value.NODE_ENV === "production" && value.TELEGRAM_ORIGIN !== value.WEB_ORIGIN) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TELEGRAM_ORIGIN"],
+        message: "TELEGRAM_ORIGIN must match WEB_ORIGIN for the canonical production frontend",
+      });
+    }
+    if (value.TELEGRAM_CONFIGURE_MENU && !value.TELEGRAM_BOT_TOKEN) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TELEGRAM_CONFIGURE_MENU"],
+        message: "TELEGRAM_CONFIGURE_MENU requires TELEGRAM_BOT_TOKEN",
+      });
+    }
+    validateCompleteObjectStorageConfig(value, context);
+  });
+
+const objectStorageEnvironmentSchema = z
+  .object(objectStorageEnvironmentShape)
+  .superRefine((value, context) => {
+    validateCompleteObjectStorageConfig(value, context);
+  });
+
+export type ApiConfig = z.infer<typeof apiEnvironmentSchema>;
+export type ObjectStorageConfig = z.infer<typeof objectStorageEnvironmentSchema>;
+
+export function loadApiConfig(environment: NodeJS.ProcessEnv = process.env): ApiConfig {
+  return apiEnvironmentSchema.parse(environment);
+}
+
+export function loadObjectStorageConfig(
+  environment: NodeJS.ProcessEnv = process.env,
+): ObjectStorageConfig {
+  return objectStorageEnvironmentSchema.parse(environment);
+}
+
+function validateCompleteObjectStorageConfig(
+  value: ObjectStorageConfig | ApiConfig,
+  context: z.RefinementCtx,
+): void {
+  const storageValues = [
+    value.OBJECT_STORAGE_ENDPOINT,
+    value.OBJECT_STORAGE_REGION,
+    value.OBJECT_STORAGE_BUCKET,
+    value.OBJECT_STORAGE_ACCESS_KEY_ID,
+    value.OBJECT_STORAGE_SECRET_ACCESS_KEY,
+  ];
+  const configured = storageValues.filter(Boolean).length;
+  if (configured === storageValues.length && !value.MEDIA_STORAGE_SCOPE) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["MEDIA_STORAGE_SCOPE"],
+      message: "MEDIA_STORAGE_SCOPE is required when object storage is configured",
+    });
+  }
+  if (value.NODE_ENV === "production" && configured === 0) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["OBJECT_STORAGE_ENDPOINT"],
+      message: "OBJECT_STORAGE_* configuration is required in production",
+    });
+  }
+  if (configured > 0 && configured < storageValues.length) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["OBJECT_STORAGE_ENDPOINT"],
+      message: "Object storage configuration must be provided as a complete set",
+    });
+  }
+}

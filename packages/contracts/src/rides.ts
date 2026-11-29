@@ -1,66 +1,411 @@
-import { z } from 'zod';
-import { currencySchema, latitudeSchema, longitudeSchema, minorAmountSchema } from './common.js';
-export const rideOfferCreateSchema = z
+import { z } from "zod";
+import { cashCurrencySchema } from "./money.js";
+
+const idSchema = z.string().trim().min(1);
+const areaLabelSchema = z.string().trim().min(1).max(160);
+const noteSchema = z.string().trim().max(1200).optional().nullable();
+const vehicleFieldSchema = z.string().trim().max(80).optional().nullable();
+
+export const RIDE_VEHICLE_PHOTO_DELETE_OBJECT_TOPIC = "ride.vehicle-photo.delete-object";
+
+export const rideVehiclePhotoCleanupPayloadSchema = z.union([
+  z
+    .object({
+      rideOfferId: idSchema,
+      photoId: idSchema,
+      objectKey: z.string().trim().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      objectKey: z.string().trim().min(1),
+      reason: z.enum(["REPLACED", "DELETED", "ORPHANED_AFTER_METADATA_FAILURE"]),
+    })
+    .strict(),
+]);
+
+export const rideContextSchema = z.enum(["MATCHDAY", "GENERAL"]);
+
+export const rideCompensationBasisSchema = z.enum(["PER_SEAT", "TOTAL"]);
+
+const rideFreeCompensationTermsSchema = z
   .object({
-    communityId: z.string().min(1),
-    eventId: z.string().optional(),
-    title: z.string().trim().min(2).max(120),
-    originLabel: z.string().min(2).max(180),
-    originLatitude: latitudeSchema,
-    originLongitude: longitudeSchema,
-    destinationLabel: z.string().min(2).max(180),
-    destinationLatitude: latitudeSchema,
-    destinationLongitude: longitudeSchema,
-    departureAt: z.coerce.date(),
-    seatsTotal: z.number().int().min(1).max(20),
-    costSplitMode: z.enum(['FREE', 'FIXED']).default('FREE'),
-    seatPriceMinor: minorAmountSchema.default(0n),
-    currency: currencySchema.default('TND'),
-    liveTrackingEnabled: z.boolean().default(false),
-    note: z.string().max(500).optional(),
-    acceptedPaymentMethods: z.array(z.literal('CASH')).default([]),
+    type: z.literal("FREE"),
   })
-  .superRefine((value, ctx) => {
-    if (value.costSplitMode === 'FIXED' && value.seatPriceMinor <= 0n)
-      ctx.addIssue({
+  .strict();
+
+const rideCashCompensationTermsBaseSchema = z
+  .object({
+    type: z.literal("CASH"),
+    amountMinor: z.number().int().positive(),
+    currency: cashCurrencySchema,
+  })
+  .strict();
+
+export const rideOfferCompensationTermsSchema = z.discriminatedUnion("type", [
+  rideFreeCompensationTermsSchema,
+  rideCashCompensationTermsBaseSchema.extend({
+    basis: rideCompensationBasisSchema,
+  }),
+]);
+
+export const rideRequestCompensationTermsSchema = z.discriminatedUnion("type", [
+  rideFreeCompensationTermsSchema,
+  rideCashCompensationTermsBaseSchema,
+]);
+
+export const rideCompensationTermsSchema = z.union([
+  rideOfferCompensationTermsSchema,
+  rideRequestCompensationTermsSchema,
+]);
+
+export const rideOfferStatusSchema = z.enum(["OPEN", "FULL", "DEPARTED", "CANCELLED", "COMPLETED"]);
+
+export const rideRequestStatusSchema = z.enum([
+  "OPEN",
+  "MATCHED",
+  "CANCELLED",
+  "EXPIRED",
+  "COMPLETED",
+]);
+
+export const rideParticipationStatusSchema = z.enum([
+  "REQUESTED",
+  "ACCEPTED",
+  "REJECTED",
+  "CANCELLED",
+  "COMPLETED",
+]);
+
+export const rideDestinationSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("EVENT"),
+    eventId: idSchema,
+  }),
+  z.object({
+    type: z.literal("PLACE"),
+    placeId: idSchema,
+  }),
+  z.object({
+    type: z.literal("CUSTOM"),
+    customDestinationLabel: areaLabelSchema,
+  }),
+]);
+
+export const rideDestinationColumnsSchema = z
+  .object({
+    eventId: idSchema.optional().nullable(),
+    destinationPlaceId: idSchema.optional().nullable(),
+    customDestinationLabel: areaLabelSchema.optional().nullable(),
+  })
+  .superRefine((input, context) => {
+    const strategyCount = [
+      input.eventId,
+      input.destinationPlaceId,
+      input.customDestinationLabel,
+    ].filter((value) => value !== undefined && value !== null).length;
+    if (strategyCount !== 1) {
+      context.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['seatPriceMinor'],
-        message: 'Fixed cost rides require a positive seat price',
+        message: "Ride destination must use exactly one Event, Place, or custom destination",
       });
-    if (value.costSplitMode === 'FIXED' && value.acceptedPaymentMethods.length === 0)
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['acceptedPaymentMethods'],
-        message: 'Paid rides require an accepted payment method',
-      });
+    }
   });
+
+export const rideWaypointInputSchema = z.object({
+  sequence: z.number().int().min(0).max(100),
+  placeId: idSchema.optional().nullable(),
+  areaLabel: areaLabelSchema,
+});
+
+export const rideOfferCreateSchema = z.object({
+  context: rideContextSchema.default("MATCHDAY"),
+  destination: rideDestinationSchema,
+  originAreaLabel: areaLabelSchema,
+  departureAt: z.string().datetime(),
+  totalSeats: z.number().int().positive(),
+  compensationTerms: rideOfferCompensationTermsSchema.default({ type: "FREE" }),
+  vehicleMake: vehicleFieldSchema,
+  vehicleModel: vehicleFieldSchema,
+  vehicleColor: vehicleFieldSchema,
+  note: noteSchema,
+  waypoints: z.array(rideWaypointInputSchema).max(20).optional().default([]),
+});
+
+export const rideOfferUpdateSchema = rideOfferCreateSchema.partial();
+
+export const rideRequestAudienceScopeSchema = z.enum(["GLOBAL", "COMMUNITY"]);
+
+export const rideRequestAudienceCommandSchema = z.discriminatedUnion("scope", [
+  z
+    .object({
+      scope: z.literal("GLOBAL"),
+    })
+    .strict(),
+  z.discriminatedUnion("selection", [
+    z
+      .object({
+        scope: z.literal("COMMUNITY"),
+        selection: z.literal("ONE"),
+        communityId: idSchema,
+      })
+      .strict(),
+    z
+      .object({
+        scope: z.literal("COMMUNITY"),
+        selection: z.literal("ALL_CURRENT"),
+      })
+      .strict(),
+  ]),
+]);
+
 export const rideRequestCreateSchema = z.object({
-  communityId: z.string().min(1),
-  eventId: z.string().optional(),
-  title: z.string().trim().min(2).max(120),
-  pickupLabel: z.string().min(2).max(180),
-  pickupLatitude: latitudeSchema,
-  pickupLongitude: longitudeSchema,
-  seatsNeeded: z.number().int().min(1).max(8),
-  desiredDepartureAt: z.coerce.date(),
-  note: z.string().max(500).optional(),
+  context: rideContextSchema.default("MATCHDAY"),
+  destination: rideDestinationSchema,
+  pickupAreaLabel: areaLabelSchema,
+  desiredDepartureAt: z.string().datetime(),
+  passengerCount: z.number().int().positive(),
+  compensationTerms: rideRequestCompensationTermsSchema.default({ type: "FREE" }),
+  note: noteSchema,
+  expiresAt: z.string().datetime(),
+  audience: rideRequestAudienceCommandSchema.default({ scope: "GLOBAL" }),
 });
-export const rideMatchSchema = z.object({
-  rideRequestId: z.string().optional(),
-  seats: z.number().int().min(1).max(8).default(1),
+
+export const rideRequestUpdateSchema = rideRequestCreateSchema.partial();
+
+export const rideParticipationRequestSchema = z.object({
+  seatCount: z.number().int().positive(),
 });
-export const rideLocationSchema = z.object({
-  latitude: latitudeSchema,
-  longitude: longitudeSchema,
-  accuracyMeters: z.number().nonnegative().optional(),
-  heading: z.number().min(0).max(360).optional(),
-  speedMetersPerSecond: z.number().nonnegative().optional(),
+
+export const rideMeetingPointInputSchema = z.object({
+  label: z.string().trim().min(1).max(240),
+  latitude: z.number().min(-90).max(90).optional().nullable(),
+  longitude: z.number().min(-180).max(180).optional().nullable(),
 });
-export const rideRatingSchema = z.object({
-  rateeUserId: z.string().min(1),
-  score: z.number().int().min(1).max(5),
-  comment: z.string().trim().max(300).optional(),
+
+export const rideDestinationSummarySchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("EVENT"),
+    eventId: idSchema,
+    title: z.string().min(1),
+    startsAt: z.string().datetime(),
+  }),
+  z.object({
+    type: z.literal("PLACE"),
+    placeId: idSchema,
+    name: z.string().min(1),
+    city: z.string().nullable(),
+    houma: z.string().nullable(),
+  }),
+  z.object({
+    type: z.literal("CUSTOM"),
+    label: z.string().min(1),
+  }),
+]);
+
+export const rideWaypointSchema = z.object({
+  id: idSchema,
+  sequence: z.number().int().min(0),
+  placeId: idSchema.nullable(),
+  areaLabel: z.string().min(1),
 });
-export const rideOfferStatusSchema = z.object({
-  status: z.enum(['IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+
+export const publicRideOfferSchema = z.object({
+  id: idSchema,
+  context: rideContextSchema,
+  status: rideOfferStatusSchema,
+  destination: rideDestinationSummarySchema,
+  originAreaLabel: z.string().min(1),
+  departureAt: z.string().datetime(),
+  totalSeats: z.number().int().positive(),
+  availableSeats: z.number().int().min(0),
+  compensationTerms: rideOfferCompensationTermsSchema,
+  vehicleMake: z.string().nullable(),
+  vehicleModel: z.string().nullable(),
+  vehicleColor: z.string().nullable(),
+  note: z.string().nullable(),
+  hasVehiclePhoto: z.boolean(),
+  waypoints: z.array(rideWaypointSchema),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
 });
+
+export const rideParticipationSchema = z.object({
+  id: idSchema,
+  rideOfferId: idSchema,
+  passengerUserId: idSchema,
+  seatCount: z.number().int().positive(),
+  status: rideParticipationStatusSchema,
+  requestedAt: z.string().datetime(),
+  respondedAt: z.string().datetime().nullable(),
+  cancelledAt: z.string().datetime().nullable(),
+  completedAt: z.string().datetime().nullable(),
+});
+
+export const ridePassengerPresentationSchema = z.object({
+  displayName: z.string().min(1),
+  username: z.string().min(1),
+  photoUrl: z.string().nullable(),
+});
+
+export const rideParticipationForDriverSchema = rideParticipationSchema.extend({
+  passenger: ridePassengerPresentationSchema.nullable(),
+});
+
+export const rideMeetingPointSchema = z.object({
+  id: idSchema,
+  participationId: idSchema,
+  label: z.string().min(1),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const rideOfferForOwnerSchema = publicRideOfferSchema.extend({
+  driverUserId: idSchema,
+  participations: z.array(rideParticipationForDriverSchema),
+});
+
+export const publicRideRequestSchema = z.object({
+  id: idSchema,
+  context: rideContextSchema,
+  status: rideRequestStatusSchema,
+  destination: rideDestinationSummarySchema,
+  pickupAreaLabel: z.string().min(1),
+  desiredDepartureAt: z.string().datetime(),
+  passengerCount: z.number().int().positive(),
+  compensationTerms: rideRequestCompensationTermsSchema,
+  note: z.string().nullable(),
+  expiresAt: z.string().datetime(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const rideRequestAudienceCommunitySchema = z.object({
+  id: idSchema,
+  name: z.string().min(1),
+  slug: z.string().min(1),
+});
+
+export const rideRequestOwnerAudienceSchema = z.discriminatedUnion("scope", [
+  z.object({ scope: z.literal("GLOBAL") }).strict(),
+  z
+    .object({
+      scope: z.literal("COMMUNITY"),
+      communities: z.array(rideRequestAudienceCommunitySchema),
+    })
+    .strict(),
+]);
+
+export const rideRequestForOwnerSchema = publicRideRequestSchema.extend({
+  requesterUserId: idSchema,
+  audience: rideRequestOwnerAudienceSchema,
+});
+
+export const publicRideOfferListSchema = z.object({
+  items: z.array(publicRideOfferSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const publicRideRequestListSchema = z.object({
+  items: z.array(publicRideRequestSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideRequestCommunityFeedItemSchema = publicRideRequestSchema.extend({
+  href: z.string().min(1),
+});
+
+export const rideRequestCommunityFeedSchema = z.object({
+  items: z.array(rideRequestCommunityFeedItemSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideMineQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offerCursor: idSchema.optional(),
+  requestCursor: idSchema.optional(),
+  participationCursor: idSchema.optional(),
+});
+
+export const rideMineOfferSchema = publicRideOfferSchema.extend({
+  participationCount: z.number().int().nonnegative(),
+});
+
+export const rideMineOfferListSchema = z.object({
+  items: z.array(rideMineOfferSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideOfferForOwnerListSchema = z.object({
+  items: z.array(rideOfferForOwnerSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideRequestForOwnerListSchema = z.object({
+  items: z.array(rideRequestForOwnerSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideParticipationForPassengerSchema = rideParticipationSchema.extend({
+  offer: publicRideOfferSchema,
+});
+
+export const rideParticipationForPassengerListSchema = z.object({
+  items: z.array(rideParticipationForPassengerSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+export const rideMineSchema = z.object({
+  offers: rideMineOfferListSchema,
+  requests: rideRequestForOwnerListSchema,
+  participations: rideParticipationForPassengerListSchema,
+});
+
+export type RideOfferStatus = z.infer<typeof rideOfferStatusSchema>;
+export type RideRequestStatus = z.infer<typeof rideRequestStatusSchema>;
+export type RideRequestAudienceScope = z.infer<typeof rideRequestAudienceScopeSchema>;
+export type RideRequestAudienceCommand = z.infer<typeof rideRequestAudienceCommandSchema>;
+export type RideRequestAudienceCommunity = z.infer<typeof rideRequestAudienceCommunitySchema>;
+export type RideRequestOwnerAudience = z.infer<typeof rideRequestOwnerAudienceSchema>;
+export type RideParticipationStatus = z.infer<typeof rideParticipationStatusSchema>;
+export type RideContext = z.infer<typeof rideContextSchema>;
+export type RideCompensationBasis = z.infer<typeof rideCompensationBasisSchema>;
+export type RideOfferCompensationTerms = z.infer<typeof rideOfferCompensationTermsSchema>;
+export type RideRequestCompensationTerms = z.infer<typeof rideRequestCompensationTermsSchema>;
+export type RideCompensationTerms = z.infer<typeof rideCompensationTermsSchema>;
+export type RideDestinationInput = z.infer<typeof rideDestinationSchema>;
+export type RideDestinationColumns = z.infer<typeof rideDestinationColumnsSchema>;
+export type RideWaypointInput = z.infer<typeof rideWaypointInputSchema>;
+export type RideOfferCreateInput = z.input<typeof rideOfferCreateSchema>;
+export type RideOfferUpdateInput = z.input<typeof rideOfferUpdateSchema>;
+export type RideRequestCreateInput = z.input<typeof rideRequestCreateSchema>;
+export type RideRequestUpdateInput = z.input<typeof rideRequestUpdateSchema>;
+export type RideParticipationRequestInput = z.infer<typeof rideParticipationRequestSchema>;
+export type RideMeetingPointInput = z.infer<typeof rideMeetingPointInputSchema>;
+export type RideDestinationSummary = z.infer<typeof rideDestinationSummarySchema>;
+export type RideWaypoint = z.infer<typeof rideWaypointSchema>;
+export type PublicRideOffer = z.infer<typeof publicRideOfferSchema>;
+export type RideParticipation = z.infer<typeof rideParticipationSchema>;
+export type RidePassengerPresentation = z.infer<typeof ridePassengerPresentationSchema>;
+export type RideParticipationForDriver = z.infer<typeof rideParticipationForDriverSchema>;
+export type RideMeetingPoint = z.infer<typeof rideMeetingPointSchema>;
+export type RideOfferForOwner = z.infer<typeof rideOfferForOwnerSchema>;
+export type PublicRideRequest = z.infer<typeof publicRideRequestSchema>;
+export type RideRequestForOwner = z.infer<typeof rideRequestForOwnerSchema>;
+export type PublicRideOfferList = z.infer<typeof publicRideOfferListSchema>;
+export type PublicRideRequestList = z.infer<typeof publicRideRequestListSchema>;
+export type RideRequestCommunityFeedItem = z.infer<typeof rideRequestCommunityFeedItemSchema>;
+export type RideRequestCommunityFeed = z.infer<typeof rideRequestCommunityFeedSchema>;
+export type RideMineQuery = z.input<typeof rideMineQuerySchema>;
+export type RideMineListQuery = z.infer<typeof rideMineQuerySchema>;
+export type RideMineOffer = z.infer<typeof rideMineOfferSchema>;
+export type RideMineOfferList = z.infer<typeof rideMineOfferListSchema>;
+export type RideOfferForOwnerList = z.infer<typeof rideOfferForOwnerListSchema>;
+export type RideRequestForOwnerList = z.infer<typeof rideRequestForOwnerListSchema>;
+export type RideParticipationForPassenger = z.infer<typeof rideParticipationForPassengerSchema>;
+export type RideParticipationForPassengerList = z.infer<
+  typeof rideParticipationForPassengerListSchema
+>;
+export type RideMine = z.infer<typeof rideMineSchema>;

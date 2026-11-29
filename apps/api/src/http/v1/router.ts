@@ -1,89 +1,143 @@
-import { Router } from 'express';
-import type { AppContainer } from '../../bootstrap/container.js';
-import { authRouter } from '../../modules/auth/http/auth.controller.js';
-import { identityRouter } from '../../modules/identity/http/identity.controller.js';
-import { communityRouter } from '../../modules/communities/http/community.controller.js';
-import { eventRouter } from '../../modules/events/http/event.controller.js';
-import { paymentRouter } from '../../modules/payments/http/payment.controller.js';
-import { requestRouter } from '../../modules/requests/http/request.controller.js';
-import { rideRouter } from '../../modules/rides/http/ride.controller.js';
-import { fundraiserRouter } from '../../modules/fundraising/http/fundraiser.controller.js';
-import { watchRouter } from '../../modules/watch/http/watch.controller.js';
-import { placeRouter } from '../../modules/places/http/place.controller.js';
-import { pitchRouter } from '../../modules/pitch/http/pitch.controller.js';
-import { gamerRouter } from '../../modules/gamers/http/gamers.controller.js';
-import { playRouter } from '../../modules/play/http/play.controller.js';
-import { chatRouter } from '../../modules/chat/http/chat.controller.js';
-import { whistleRouter } from '../../modules/whistle/http/whistle.controller.js';
-import { adminRouter } from '../../modules/admin/http/admin.controller.js';
-import { platformAdminRouter } from '../../modules/platform-admin/http/platform-admin.controller.js';
-import { teamRouter } from '../../modules/teams/http/team.controller.js';
-import { rateLimit } from '../middleware/rate-limit.js';
+import { Router } from "express";
+import type { ApiConfig } from "@hooma/config";
+import type { AppContainer } from "../../bootstrap/container.js";
+import { createApiRateLimitMiddleware } from "../rate-limit/api-rate-limit.middleware.js";
+import { requireAuthentication } from "../../modules/identity/http/auth.middleware.js";
+import { createIdentityMemberRouter } from "../../modules/identity/http/identity.member.routes.js";
+import { createPlatformAdminRouter } from "../../modules/platform-admin/http/platform-admin.routes.js";
+import { createPlacesMemberRouter } from "../../modules/places/http/place.routes.js";
+import { createPitchMemberRouter } from "../../modules/pitch/http/pitch.routes.js";
+import { createCommunityMemberRouter } from "../../modules/communities/http/community.routes.js";
+import { createAthletesMemberRouter } from "../../modules/athletes/http/athletes.routes.js";
+import { createTeamMemberRouter } from "../../modules/teams/http/team.routes.js";
+import { createEventMemberRouter } from "../../modules/events/http/event.routes.js";
+import { createGamerMemberRouter } from "../../modules/gamers/http/gamer.routes.js";
+import { createPlayMemberRouter } from "../../modules/play/http/play.routes.js";
+import { createRequestMemberRouter } from "../../modules/requests/http/request.routes.js";
+import { createRideCommunityInteractionRouter } from "../../modules/rides/http/ride-community-interaction.routes.js";
+import { createRideMemberRouter } from "../../modules/rides/http/ride.routes.js";
+import { createWhistleRouter } from "../../modules/whistle/http/whistle.routes.js";
+import { createUserNotificationRouter } from "../../modules/notifications/http/user-notification.routes.js";
+import { createGearUpMemberRouter } from "../../modules/gear-up/http/gear-up.routes.js";
+import { createDonationMemberRouter } from "../../modules/donations/http/donation.routes.js";
+import { createFundraisingMemberRouter } from "../../modules/fundraising/http/fundraising.routes.js";
 
-export function v1Router(container: AppContainer) {
+export function createMemberV1Router(container: AppContainer, config: ApiConfig): Router {
   const router = Router();
+  router.use(requireAuthentication(container.identityService, config));
   router.use(
-    '/auth',
-    rateLimit(container.rateLimitStore, { scope: 'auth', windowMs: 60_000, max: 30 }),
-    authRouter(container.services.auth),
-  );
-  router.use(identityRouter(container.services.identity));
-  router.use('/communities', communityRouter(container.services.communities));
-  router.use('/events', eventRouter(container.services.events));
-  router.use(
-    '/payments',
-    rateLimit(container.rateLimitStore, { scope: 'payments', windowMs: 60_000, max: 30 }),
-    paymentRouter(container.services.payments),
-  );
-  router.use('/requests', requestRouter(container.services.requests));
-  router.use(
-    '/rides',
-    rateLimit(container.rateLimitStore, { scope: 'rides', windowMs: 60_000, max: 90 }),
-    rideRouter(container.services.rides),
-  );
-  router.use('/fundraisers', fundraiserRouter(container.services.fundraising));
-  router.use('/watch/places', placeRouter(container.services.places));
-  router.use('/watch', watchRouter(container.services.watch));
-  router.use('/places', placeRouter(container.services.places));
-  router.use(
-    '/pitch',
-    rateLimit(container.rateLimitStore, { scope: 'pitch', windowMs: 60_000, max: 120 }),
-    pitchRouter(container.services.pitch),
+    createApiRateLimitMiddleware(container.apiRateLimiter, {
+      bucket: "member",
+      identity: "authenticated-user",
+    }),
   );
   router.use(
-    '/gamers',
-    rateLimit(container.rateLimitStore, { scope: 'gamers', windowMs: 60_000, max: 120 }),
-    gamerRouter(container.services.gamers),
-  );
-  router.use('/play', playRouter(container.services.play));
-  router.use(
-    '/chat',
-    rateLimit(container.rateLimitStore, { scope: 'chat', windowMs: 60_000, max: 60 }),
-    chatRouter(container.services.chat),
+    createIdentityMemberRouter(
+      container.identityService,
+      config,
+      container.passwordRecoveryService,
+      container.avatarService,
+    ),
   );
   router.use(
-    '/whistles',
-    rateLimit(container.rateLimitStore, { scope: 'whistles', windowMs: 60_000, max: 120 }),
-    whistleRouter(container.services.whistles),
-  );
-
-  // "Admin" is reserved for HOOMA platform ownership. Community-scoped management
-  // lives under its own explicit boundary and cannot grant platform authority.
-  router.use('/community-management', adminRouter(container.services.admin));
-  router.use(
-    '/admin',
-    platformAdminRouter(container.services.platformAdmin, container.services.gamers),
-  );
-  // Compatibility alias for previously shipped owner links; it resolves to the same
-  // PLATFORM_ADMIN-protected router and never to community management.
-  router.use(
-    '/app-admin',
-    platformAdminRouter(container.services.platformAdmin, container.services.gamers),
+    "/admin",
+    createPlatformAdminRouter(
+      container.platformAdminService,
+      container.identityAdminService,
+      container.placeService,
+      container.pitchModerationService,
+      container.gamerMatchService,
+      container.gearUpService,
+      container.gearUpSettingsService,
+      container.pageBannerService,
+    ),
   );
   router.use(
-    '/teams',
-    rateLimit(container.rateLimitStore, { scope: 'teams', windowMs: 60_000, max: 120 }),
-    teamRouter(container.services.teams),
+    "/places",
+    createPlacesMemberRouter(container.placeService, container.placeMediaService),
   );
+  router.use(
+    "/pitch",
+    createPitchMemberRouter(container.pitchSuggestionService, container.pitchOwnerService),
+  );
+  router.use(
+    "/gear-up",
+    createGearUpMemberRouter(
+      container.gearUpService,
+      container.gearUpProductService,
+      container.gearUpProductMediaService,
+      container.gearUpSettingsService,
+    ),
+  );
+  router.use(
+    "/communities",
+    createCommunityMemberRouter(
+      container.communityService,
+      container.communityIdentityMediaService,
+    ),
+  );
+  router.use(
+    "/athletes",
+    createAthletesMemberRouter(
+      container.athletesService,
+      container.athletesPhotoService,
+      container.athletesCalendarService,
+      container.athletesIdentityMediaService,
+    ),
+  );
+  router.use(
+    "/teams",
+    createTeamMemberRouter(container.teamService, container.teamIdentityMediaService),
+  );
+  router.use(
+    "/events",
+    createEventMemberRouter(
+      container.eventService,
+      container.watchCulturalPosterService,
+      container.watchMatchLogoService,
+    ),
+  );
+  router.use(
+    "/gamers",
+    createGamerMemberRouter(container.gamerService, container.gamerMatchService),
+  );
+  router.use("/play", createPlayMemberRouter(container.playService));
+  router.use(
+    "/requests",
+    createRequestMemberRouter(container.requestService, container.requestMediaService),
+  );
+  router.use(
+    "/donations",
+    createDonationMemberRouter(container.donationService, container.donationMediaService),
+  );
+  router.use(
+    "/fundraising",
+    createFundraisingMemberRouter(container.fundraisingService, container.fundraisingMediaService),
+  );
+  router.use("/rides", createRideMemberRouter(container.rideService));
+  router.use(
+    "/rides",
+    createRideCommunityInteractionRouter(container.rideCommunityInteractionService),
+  );
+  router.use("/notifications", createUserNotificationRouter(container.userNotificationService));
+  router.use(
+    "/whistles",
+    createApiRateLimitMiddleware(container.apiRateLimiter, {
+      bucket: "whistle-read",
+      identity: "authenticated-user",
+      methods: ["GET"],
+      limit: config.API_RATE_LIMIT_WHISTLE_READ_MAX_REQUESTS,
+    }),
+  );
+  router.use(
+    "/whistles",
+    createApiRateLimitMiddleware(container.apiRateLimiter, {
+      bucket: "whistle-write",
+      identity: "authenticated-user",
+      methods: ["POST"],
+      limit: config.API_RATE_LIMIT_WHISTLE_WRITE_MAX_REQUESTS,
+    }),
+  );
+  router.use("/whistles", createWhistleRouter(container.whistleService));
   return router;
 }

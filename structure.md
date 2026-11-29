@@ -1,0 +1,578 @@
+# HOOMA — STRUCTURE
+
+Status: **Primary architecture contract**
+
+Repository/workspace: `funmarket/HOOMA`
+
+Product name: **HOOMA**
+
+HoomaUltimate provides the reference architecture for this repository.
+
+---
+
+## 0. Purpose
+
+This file defines the architecture HOOMA must preserve as it grows. It is not a feature-status ledger, implementation queue, compatibility contract with older HOOMA code, or permission to carry known structural debt into `main`.
+
+Older/live HOOMA repositories are read-only donors. They may inform proven behavior and visuals, but never become runtime, schema, migration, authentication, or architecture authority.
+
+---
+
+## 1. Governing sources and living-document rule
+
+Every implementation follows root `AGENTS.md` and `docs/LIVING_BUILD_PLAN.md` for working discipline.
+
+When sources conflict, use the order in `AGENTS.md`:
+
+1. latest explicit product-owner instruction;
+2. `requirements.md` for product behavior;
+3. this `structure.md` for architecture;
+4. `docs/DECISIONS.md` for architectural decisions;
+5. `docs/CANONICAL_MODEL.md` for canonical data/authority;
+6. current source/database/runtime as evidence of current state.
+
+Before creating a model, route, service, package, store, component, script, contract, migration, or API client, search for the existing owner of that concept.
+
+Documentation is part of the source contract. Every completed task must update the affected authoritative documents in the same task. Mutable branch/PR/SHA/CI/deployment status belongs in live repository/runtime inspection, not in this architecture contract.
+
+---
+
+## 2. Repository topology
+
+```text
+HOOMA/
+  apps/
+    api/
+    web/
+    telegram/
+    worker/
+  packages/
+    auth/
+    config/
+    contracts/
+    database/
+    domain/
+    frontend/
+    media-processing/
+    storage/
+    testing/
+    ui/
+  docs/
+  scripts/
+  tests/
+  .github/
+  AGENTS.md
+  structure.md
+  requirements.md
+  progress.md
+  package.json
+  package-lock.json
+```
+
+Do not add a new top-level app/package merely to avoid an existing domain boundary.
+
+---
+
+## 3. Runtime ownership
+
+### `apps/api`
+
+Owns HTTP transport, request parsing, auth integration, application-service orchestration, repository implementations, transaction/locking boundaries, API namespaces, and runtime infrastructure adapters.
+
+Business policy belongs in application/domain layers, not directly in HTTP handlers.
+
+### `apps/web`
+
+Owns the canonical React application entry, browser routing, Web authentication screens, shared application shell, responsive presentation, and initialization of runtime-specific behavior.
+
+### `apps/telegram`
+
+Acts as the Telegram deployment/runtime facade for the shared HOOMA frontend. Telegram-specific auth, viewport, safe-area, lifecycle, BackButton, haptics, and native interactions remain explicit runtime responsibilities.
+
+### Protected Web/Telegram product topology — Product Owner locked
+
+**PRODUCT OWNER LOCK:** The topology below may not be changed, weakened, or superseded by an agent
+without explicit Product Owner approval for that exact architectural change.
+
+HOOMA has one product frontend owner and two delivery contexts:
+
+```text
+                      HOOMA product
+                           |
+             +-------------+-------------+
+             |                           |
+       Normal browser               Telegram WebView
+       WebSession cookie            validated initData
+             |                           |
+             +-------------+-------------+
+                           |
+                       apps/web
+                           |
+                    HoomaRouter
+                           |
+                     HoomaShell
+                           |
+             @hooma/frontend + @hooma/ui
+                           |
+                        /api/*
+                           |
+                    Web API proxy
+                           |
+                 canonical API role
+                           |
+                   canonical User
+                           |
+          +----------------+----------------+
+          |                |                |
+      PostgreSQL          Redis        Object storage
+```
+
+Ownership consequences:
+
+- `apps/web` is the only product application source tree.
+- `apps/telegram` is a deployment/runtime compatibility facade, not a separate product frontend.
+- Telegram runtime adapters belong with the canonical Web application and may adapt host mechanics
+  only; they must not fork routes, pages, components, styling, domain state or business rules.
+- `apps/telegram/src` is forbidden.
+- Telegram must not own duplicate product assets. Current active static product assets are resolved
+  by the canonical Web build until a governed shared-asset source explicitly replaces that path.
+- Browser and Telegram share the same product API and durable business authorities. Only the
+  authentication/runtime transport differs.
+- A legacy Telegram hostname may redirect to the canonical Web `/telegram` route for compatibility.
+
+### `apps/worker`
+
+Owns asynchronous execution only: outbox consumption, retries/idempotent delivery, cleanup, media processing when implemented, Telegram delivery when configured, and Replay/background work when implemented.
+
+Worker must not become a second business-policy service.
+
+---
+
+## 4. Shared package ownership
+
+### `packages/auth`
+
+Authentication primitives only. No product authorization policy.
+
+### `packages/config`
+
+Environment/config validation and production preflight. No feature policy.
+
+### `packages/contracts`
+
+Wire schemas/types split by owning domain. `index.ts` may be a re-export surface; it must not become a hidden cross-domain implementation monolith. Prisma model types do not leak through API contracts.
+
+### `packages/database`
+
+Prisma schema/client, committed migrations, and database helpers.
+
+### `packages/domain`
+
+Only genuinely cross-domain value primitives. It is not a dumping ground for feature business logic.
+
+### `packages/frontend`
+
+Shared Web/Telegram product feature UI and domain API integration.
+
+### `packages/media-processing`
+
+Mechanical shared image-processing primitives only: decode/format verification, decoded-pixel protection, EXIF/orientation normalization, metadata stripping, approved profile/variant transforms, typed media namespaces, and deterministic object-key/descriptor planning. It owns no product authorization, domain lifecycle, persistence policy, moderation, or media metadata authority. PHOTO_STANDARD supports a validated, nonempty, duplicate-free `requestedVariants` subset of master/card/thumb in canonical order; omitted selection retains all three. A trusted owning domain may explicitly omit master. Processing records explicit `selectedVariants`, and key planning/writing use the same selection; legacy results require the full profile and malformed output sets fail before storage writes. Athletes Photo Board explicitly processes master only while retaining its existing one-object lifecycle. PAGE_BANNER_STANDARD remains a separate unchanged full-set profile.
+
+Ride uses the shared validation-only `inspectMedia` capability before vehicle-photo object writes. It reuses the same inspection implementation as `processMedia` and returns source content type and orientation-aware dimensions without generating variants or changing bytes. Validation-only inspection decodes all retained animation frames within the pixel bound and reports per-frame dimensions; existing transformation paths preserve their current frame-selection behavior. Ride retains its own authorization, error mapping, original representation, metadata, keys, public reads and cleanup lifecycle. The Ride repository records the exact planned legacy key in a delayed Outbox reconciliation intent before PUT, consumes that intent atomically with metadata adoption, and commits replacement/deletion cleanup alongside the metadata transition. The existing Worker validates the full Ride/photo key identity and checks current references before removal.
+
+Requests uses `PHOTO_STANDARD` master-only processing with the existing single `HelpRequestImage` record and owner-controlled preparation/replacement lifecycle. New uploads use the typed `REQUEST_PHOTO` namespace in the configured storage scope; the Requests Worker validates scope, identity and current references before deletion, while legacy `request-images/{requestId}/{mediaId}` keys remain supported for read and cleanup compatibility. Requests retains upload-or-external-URL behavior, private audience rules, and its existing Outbox topic.
+
+Places also uses `PHOTO_STANDARD` master-only processing, but Places remains the business owner of gallery authorization, quota/order, `PlaceImage` metadata, delivery and reconciliation. New managed uploads use typed `PLACE_PHOTO` keys and persist the exact key in nullable internal `PlaceImage.objectKey`; historical rows require no backfill and retain the legacy key fallback. The shared processor and writer do not own Place lifecycle or metadata.
+
+### `packages/storage`
+
+Object-storage abstraction/adapters. No feature authorization.
+
+### `packages/testing`
+
+Typed fixtures/builders and disposable infrastructure helpers for real tests.
+
+### `packages/ui`
+
+Platform-neutral components, tokens, and governed shared assets. No feature business state.
+
+---
+
+## 5. Backend domain structure and dependency direction
+
+Substantial API domains follow this shape where applicable:
+
+```text
+apps/api/src/modules/<domain>/
+  domain/
+  application/
+  infrastructure/
+  http/
+```
+
+Small domains may omit empty folders, but they may not collapse transport, authorization, business policy, persistence, and infrastructure into an uncontrolled catch-all.
+
+Expected direction:
+
+```text
+http -> application -> domain
+infrastructure -> application/domain ports
+bootstrap/container -> concrete implementations
+```
+
+Forbidden direction includes:
+
+```text
+domain -> Prisma
+application -> Express
+HTTP -> direct Prisma business logic
+frontend -> database package
+worker -> HTTP controller
+one domain -> another domain's Prisma repository
+lower-level canonical domain -> higher-level product domain
+```
+
+### Cross-domain ownership boundaries
+
+Cross-domain collaboration uses explicit application capabilities/ports or orchestrators. The owning domain keeps its business rules, lifecycle, authorization, repositories, and canonical persistence mutations.
+
+- A consumer uses the narrowest sufficient consumer-specific capability instead of depending on a complete foreign application service when a smaller boundary is sufficient.
+- Application/domain code in one domain must not import another domain's `infrastructure/` implementation. Bootstrap/composition wiring may connect owner-provided implementations to explicit application/domain ports.
+- No domain directly mutates another domain's canonical persistence. Shared transaction or atomicity requirements do not transfer ownership; the owning domain must expose an owner-controlled transaction-capable boundary when one is required.
+- Orchestration coordinates multiple owners without becoming a new generic business owner or absorbing their authorization, repositories, business rules, or persistence authority.
+- Universal cross-domain services, repositories, permissions gateways, duplicate canonical services, duplicate persistence owners, parallel business models, and competing sources of truth are forbidden. Shared packages may expose genuinely shared primitives but must not hide business ownership.
+
+### No monolithic authorities
+
+HOOMA must not create or expand monolithic scripts, contract files, services, repositories, frontend clients/stores, controllers, or modules that own unrelated domains.
+
+A module called `shared`, `common`, `management`, `platform`, or `utils` is not exempt from ownership rules. Shared code may contain only genuinely shared primitives, never hidden business ownership.
+
+A script must be single-purpose and bounded. Do not create a giant migration/repair/normalization script that changes independent domains together.
+
+When a file begins accumulating unrelated responsibilities, stop and split at the authoritative domain boundary before adding more behavior.
+
+This rule exists for scalability and user experience as well as code cleanliness: unrelated products must not be forced to load, lock, validate, cache, query, or rerender together when the user is using one flow.
+
+---
+
+## 6. Canonical domain ownership
+
+| Concept                                                 | Canonical owner                             |
+| ------------------------------------------------------- | ------------------------------------------- |
+| Login identity/session                                  | Identity/Auth                               |
+| Web-session activity (`WebSession.lastSeenAt`)          | Identity                                    |
+| User presentation/profile                               | Identity                                    |
+| Profile avatar reference, upload and cleanup intent     | Identity                                    |
+| Global App Admin authority                              | Platform Admin                              |
+| Sensitive-operation history                             | Audit                                       |
+| HOOMA neighborhood community + membership               | Communities                                 |
+| Football Team, roster, responsibilities/capabilities    | Teams                                       |
+| Team badge/banner metadata and managed objects          | Teams                                       |
+| Athletes community, membership, join requests, Calendar | Athletes                                    |
+| Team lineup                                             | Teams                                       |
+| Team challenge + accepted TeamGame coordination         | Teams                                       |
+| Event lifecycle, RSVP/waitlist, formation, check-in     | Events                                      |
+| Play Open Matches, player listings, match visibility    | Play over Events                            |
+| Shared transient Whistle engine                         | Whistle                                     |
+| Physical venue                                          | Places                                      |
+| Place ownership/claim lifecycle                         | Places                                      |
+| Pitch capability/application/pricing                    | Pitch over canonical Place                  |
+| Watch activity/event use of venue                       | Watch/Events using canonical Place directly |
+| Watch Cultural Event poster metadata and cleanup        | Events / `WatchCulturalEventDetails`        |
+| FanHub discovery classification                         | Places/Watch projection, never a role       |
+| ULTRAS supporter community                              | ULTRAS                                      |
+| Gamer profile/squad/challenge                           | Gamers                                      |
+| Help/request + private responses                        | Requests                                    |
+| Physical donation offers/claims                         | Donations                                   |
+| Ride coordination/location privacy                      | Rides                                       |
+| Fundraiser/contribution                                 | Fundraising                                 |
+| Payment rails/intents/settlement                        | Payments                                    |
+| Domain-owned managed media metadata                     | Owning domain; generic Media unshipped      |
+| Media bytes                                             | Object storage                              |
+| Async work                                              | Outbox + Worker                             |
+| Post-activity Replay                                    | Replay                                      |
+| Aggregated Home/Now views                               | Discovery/read models only                  |
+
+Physical `Place` is the venue source of truth. Pitch extends Place through Pitch-owned capability/application behavior. Watch references canonical Place; it does not require a duplicate Watch venue entity or a generic capability model merely for symmetry.
+
+Places owns managed-image reconciliation intent and its key/delivery contract. Upload preparation commits an existing OutboxEvent containing the exact planned key before object storage; publication consumes only the matching unexpired, never-claimed intent transactionally with `PlaceImage` insertion. New managed rows store their typed `PLACE_PHOTO` master key in nullable internal `PlaceImage.objectKey`; historical rows continue through the exact legacy key fallback without backfill. Gallery deletion queues the persisted typed key or historical fallback in the same transaction. The Places-owned Worker validates configured scope, Place/image identity and master variant, then uses the shared Outbox engine and checks canonical references before physical removal; no separate cleanup queue or media persistence model exists.
+
+One-for-one gallery replacement also uses the Places-owned media service and canonical Place transaction lock. A new immutable image ID replaces the old gallery record at its current slot in one commit, with the retired managed object's cleanup intent committed alongside the swap. URL and upload replacement share the existing Place/Pitch photo-control owner, without a new data table or queue.
+
+Existing-gallery addition, prepared upload publication, deletion and reordering share a transaction-held PostgreSQL lock on the canonical Place row before gallery reads. Quota and membership checks remain inside those transactions; independent Places do not share a gallery lock.
+
+Place metadata updates do not write `PlaceImage` rows. The Places-owned media service retains gallery mutation and authorization; the managed Place response exposes its existing permitted image limit for Edit Place controls. Edit Place and Pitch management reuse one Places-owned photo-control implementation, while initial suggestion retains its separate gallery creation path.
+
+ADR-050 explicitly unfreezes durable Ride and Requests vertical slices. Rides owns ride offers, ride requests, participation, private meeting-point policy and Ride vehicle-photo metadata. Requests owns the single canonical `HelpRequest` domain, its Request Type/taxonomy selection, lifecycle/private-response behavior and Request media metadata. Request projections for Requests, Play and Athletes must remain views over that same HelpRequest owner rather than creating `PlayRequest`, `AthletesRequest` or another request persistence model.
+
+HOOMA Help presents Requests, FundMe and Donations as one product family while keeping three independent owning domains. Requests owns `HelpRequest`; Fundraising owns campaign and contribution state; Donations owns physical-item giving; Payments remains separately governed. Shared Help access/taxonomy/media transport may be reused only through narrow explicit boundaries.
+
+ADR-052 authorizes Community-scoped RideRequest audience projection into HOOMA NOW without changing ownership. Ride owns the canonical request, audience scope and exact `RideRequestCommunityAudience` target rows. Community owns membership facts used for requester and viewer authorization. HOOMA NOW is presentation/composition only and must not create copied RideRequest payloads, a second lifecycle, a second status field, or a Community-owned Ride request table.
+
+ADR-054 authorizes the Athletes foundation as its own HOOMA-connected domain inside the existing API/frontend/database architecture. Athletes owns `AthletesCommunity`, `AthletesMembership`, and `AthletesJoinRequest`; it reuses canonical `User` and must not extend or store lifecycle records in the Communities or Teams tables.
+
+ADR-057 keeps the private Athletes Calendar inside the Athletes domain. `AthletesCalendarEntry` is separate from the canonical Event/Play/Watch lifecycle. Active Athletes members may read bounded, cursor-paged Calendar ranges without taking the parent lifecycle row lock. Founder Calendar create/edit/cancel mutations reuse the existing Athletes community `FOR UPDATE` lifecycle lock and recheck active Founder authority inside the same transaction, so archive and Founder Calendar writes serialize through one authoritative lifecycle guard.
+
+ADR-058 adds Athletes-owned `AthletesCalendarRsvp` state with `GOING | MAYBE | NOT_GOING`, one row per User/Calendar entry, active-member write authority, and no reuse of generic Event RSVP. ADR-059 narrows RSVP locking to a shared Athletes lifecycle guard (`FOR SHARE`) so independent RSVP writers may proceed concurrently while still conflicting with exclusive archive/member-removal/Calendar-cancellation mutations. Retained RSVP rows from former members remain durable history but are excluded from current Calendar aggregate counts.
+
+---
+
+## 7. Persistence architecture
+
+- **PostgreSQL** = durable business truth and durable metadata.
+- **Redis/Valkey** = explicitly transient/disposable state.
+- **S3-compatible object storage** = managed media bytes for domain-owned media flows such as Ride/Gamers and any future generic Media architecture.
+
+Rules:
+
+- Prisma schema, migration SQL, repository behavior, service assumptions, and contracts must agree.
+- Every durable schema change uses a committed migration; no production `prisma db push` shortcut.
+- Important invariants use database constraints/indexes/locking where appropriate.
+- Tables remain single-purpose and owned by their domain semantics.
+- Do not add speculative tables for unassigned future features.
+- After release, shipped migration history is forward-only.
+
+### Whistle persistence boundary
+
+Whistle metadata/quota/context/expiry truth is durable where designed; Whistle body remains Redis-only and must never fall back to PostgreSQL, audit metadata, outbox payloads, notifications, analytics, URLs, or logs. Visibility is based on `expiresAt > now`; normal API reads/writes do not physically delete expired metadata, and bounded metadata cleanup belongs to the Worker.
+
+### WebSession activity boundary
+
+`WebSession.lastSeenAt` is Identity-owned durable web-session activity metadata. Identity touches it only while resolving a valid WebSession and throttles writes to at most once per 60 seconds per session. Activity projection uses only unrevoked, unexpired WebSessions; it does not create Redis presence, Telegram activity fallback, online/offline flags, or a second presence table.
+
+Cross-domain consumers must use an Identity application port rather than query `WebSession` persistence directly. Step C exposes the batched `UserLastSeenReader`, which returns each requested User's most recent `lastSeenAt` across active WebSessions or `null` when no active WebSession exists.
+
+---
+
+## 8. Identity and authentication
+
+HOOMA has one canonical `User`.
+
+```text
+WebCredential/WebSession -> User
+TelegramIdentity         -> User
+```
+
+If valid Web and Telegram credentials resolve to different Users, return `AUTH_CONFLICT`. Never guess, silently merge, or choose one identity.
+
+Web activity is session-derived rather than generic presence. Identity owns `WebSession.lastSeenAt`, updates it at the session-resolution boundary with a 60-second per-session throttle, and exposes only the narrow batched activity reader required by consumers. Athletes may project that nullable value onto its existing active member list but does not own or write WebSession state.
+
+Replaceable Telegram bot identity/configuration belongs in environment variables.
+
+Web password recovery remains Identity/Auth-owned. Telegram-backed recovery creates a short-lived HOOMA UserNotification only when the WebCredential and TelegramIdentity already resolve to the same canonical User. The authenticated Telegram Mini App notification action generates the one-time code; password recovery does not use Telegram Bot API message delivery. Recovery challenge persistence belongs to Identity; successful reset updates the WebCredential and revokes WebSessions. Unverified stored email is not recovery authority.
+
+---
+
+## 9. Authorization and API boundaries
+
+Public privacy-safe reads:
+
+```text
+/api/public/v1/*
+```
+
+Authenticated/private member actions:
+
+```text
+/api/v1/*
+```
+
+Global Platform Admin actions:
+
+```text
+/api/v1/admin/*
+```
+
+Authorization is server-side. UI hiding is never security. `PLATFORM_ADMIN` is global only; scoped domains use their own roles/capabilities.
+
+---
+
+## 10. Frontend architecture
+
+Current HOOMA frontend ownership:
+
+```text
+apps/web/src/
+  application shell/runtime-specific presentation
+
+packages/frontend/src/
+  domain feature UI and API integration
+
+packages/ui/
+  platform-neutral presentation/tokens/assets
+
+apps/telegram/
+  Telegram deployment/runtime facade for shared frontend
+```
+
+Rules:
+
+- one permanent navigation model;
+- one shared frontend transport contract;
+- domain-owned API clients rather than one cross-product management client;
+- `packages/ui` stays domain-neutral presentation: the application shell composes account-navigation presentation models (sections and items) and the UI package renders them without knowing Teams, Athletes, Pitch, Events, Notifications or Platform Admin;
+- Web cookies and Telegram initData remain distinct auth transports;
+- Telegram safe-area/lifecycle/navigation remains explicitly supported;
+- no duplicate feature tree merely because Telegram is separately deployed;
+- domain state should load independently enough that one product flow does not make unrelated products block or rerender.
+
+---
+
+## 11. Current navigation and routing
+
+Permanent bottom navigation:
+
+```text
+Home | Play | Watch | HOOMA | Athletes
+```
+
+`Athletes` owns the fifth permanent navigation slot and routes to `/athletes`. Pitch remains a real standalone product at `/pitch`; it was removed only from the permanent bottom navigation.
+
+Current Home gateway is the shipped 3 x 2 source-backed layout:
+
+```text
+HOOMA | Teams | Pitch
+Places | Ride | Requests
+```
+
+Current source-backed routes and ownership:
+
+- HOOMA -> `/hooma`
+- Teams -> `/teams`
+- Pitch -> `/pitch`
+- Places -> `/places`
+- Ride -> `/rides` with Ride-owned child routes for Matchday, Anywhere, requests, offers, editing and My Rides
+- Requests -> `/requests`, with Help child routes `/requests/fundme` and `/requests/donations`; `/fundme` remains a compatibility redirect to the FundMe tab
+
+Requests owns its canonical server-backed search, projections, detail/lifecycle behavior, responses and Request media. Donations separately owns free-item offers, private claims, quantity reservation, protected pickup data and ordered item photos through its own tables, service, routes and media cleanup. Fundraising separately owns campaign discovery, contribution intents and audit lifecycle, confirmed-only totals, organizer updates, public crypto destinations and campaign cover media. `/requests/fundme/:fundraiserId` is the Fundraiser detail route; `/fundme` remains a compatibility redirect.
+
+Gamers remains an independent implemented route family at `/gamers`, but it is not listed from the Home gateway. Athletes is an independent implemented route family at `/athletes` and is reached from permanent navigation. ULTRAS remains an independent future domain and is not routed from Home.
+
+HOOMA creation is Communities-owned and creates only canonical HOOMA neighborhood/local Communities. Teams and future supporter-community domains keep their own creation surfaces and select any required HOOMA context inside their own flows. The current bounded Team continuation is `/hooma/new?after=team-create` back to `/teams/new?communityId=<created-id>` after successful HOOMA creation.
+
+Ride remains Ride-owned. Requests, Fundraising and Donations remain separately owned; Payments remains separately governed and is not pulled in merely because FundMe targets Cash/Crypto contribution coordination.
+
+The current HOOMA creation action is:
+
+```text
+Create a HOOMA Community -> /hooma/new
+```
+
+There is no HOOMA-owned Team or ULTRAS selector. ULTRAS is unavailable until its independent domain ships. Gamers remains independent and is not part of HOOMA creation.
+
+Core routes include:
+
+```text
+/
+/login
+/register
+/play
+/watch
+/hooma
+/athletes
+/pitch
+/places
+/teams
+/gamers
+/requests
+/requests/fundme
+/requests/donations
+/rides
+/fundme
+/profile
+/settings
+/admin
+```
+
+A route may truthfully show coming-soon/unavailable state until its real vertical slice exists.
+
+---
+
+## 12. Configuration and deployment
+
+Vercel hosts the canonical Web and Telegram frontend and the Express API. Supabase Postgres holds application tables in the private `hooma` schema. Supabase Storage is the managed object store. API requests use the pooled runtime connection. Prisma release operations use the direct or session connection. The runtime Redis and worker requirements are documented in `README.md`.
+
+### Canonical runtime/API authority
+
+Production topology is role/data-authority based, never name based.
+
+- Each environment has one canonical live API role for normal product traffic.
+- Production Web and Telegram explicitly target that canonical API through the Web `/api/*` proxy
+  path.
+- A service named `staging` is not genuine staging merely because of its label. Genuine staging
+  requires independently isolated runtime/data authority appropriate to its role; a service sharing
+  production database/Outbox/storage authority is production/canary authority and must be
+  treated/documented accordingly.
+- Production Web must use an explicit API origin. A missing production API origin must fail closed
+  instead of silently selecting a legacy or staging-labelled service.
+- Production Web/Mini-App origins must be explicit HTTPS product origins. Localhost defaults are
+  development-only.
+- The Telegram Mini App entry resolves to the canonical Web `/telegram` entry. There must be one
+  configuration authority for that entry URL; duplicate or orphaned variables must not compete for
+  ownership.
+- Exactly one process per Telegram bot/environment may own startup-time external Telegram menu
+  configuration.
+- Runtime/service renames, routing changes and environment isolation are infrastructure migrations
+  and require fresh live evidence plus bounded deployment verification.
+
+Replaceable configuration belongs in environment variables, including database/Redis/storage
+credentials, origins, Telegram bot configuration, and Mini App configuration.
+
+Production claims require evidence from the exact deployed commit. A successful build alone does not prove a complete user flow.
+
+---
+
+## 13. Verification architecture
+
+Repository verification is read-only. CI detects drift; it must not repair or commit source.
+
+Applicable verification includes:
+
+```text
+npm ci
+npm run db:generate
+npm run db:validate
+npm run db:migrate:deploy   # migration work / disposable or intended DB
+npm run architecture:check
+changed-file formatting gate
+npm run lint
+npm run typecheck
+npm test
+npm run test:integration
+npm run build
+npm run deploy:preflight
+npm run security:check
+npm run db:migrate:status
+```
+
+A gate that did not run because an earlier gate failed is not evidence of success.
+
+---
+
+## 14. Safe architecture evolution
+
+For every task:
+
+1. Identify the canonical owning domain.
+2. Search existing models/contracts/services/routes/repositories/UI/scripts/docs.
+3. Trace all consumers and persistence boundaries.
+4. Check open PRs and concurrent ownership before editing.
+5. Define the smallest complete vertical slice.
+6. Extend the existing authority instead of creating a parallel implementation.
+7. Keep dependency direction one-way; use orchestration for cross-domain workflows.
+8. Update `requirements.md` when product behavior changes.
+9. Update this file when architecture/current topology changes.
+10. Update `docs/DECISIONS.md` when an architectural decision changes.
+11. Update `docs/CANONICAL_MODEL.md` when canonical data/authority changes.
+12. Update `progress.md` when a durable implementation milestone or verification fact should be retained.
+13. Verify with real infrastructure where concurrency, persistence, TTL, migrations, or deployment semantics matter.
+14. Report exact changed files, documentation updates, proof, current commit, remaining risk, and evidence-based score.
+
+No task is complete while affected governing documentation still describes the old source state.
+
+## PageBanner ownership
+
+Platform Admin owns PageBanner placement administration and authorization. The PageBanner module owns placement/slide metadata, destination policy, media lifecycle intent and public projection. PostgreSQL stores placement, slide and processed-variant metadata; object storage stores image bytes; the existing outbox/Worker authority reconciles abandoned and retired objects. PageBanner uses the canonical AuditWriter for Admin mutations and does not create a generic Media owner or cross-domain persistence authority.
+
+The shared frontend PageBanner API owns bounded optional session preparation. The mounted `PageBanner` owns its active readiness lifecycle; the API uses identity-guarded leases to suspend new unrelated metadata/queued artwork until mounted decode and a visible frame (or a terminal empty/disabled/failure outcome). Active preparation bypasses the background slot. Existing requests may finish; no additional backend, persistence or runtime owner is introduced.

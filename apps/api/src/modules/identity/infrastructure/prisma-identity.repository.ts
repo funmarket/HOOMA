@@ -1,481 +1,569 @@
-import { randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
-import type { DatabaseClient } from '../../../infrastructure/database/prisma.js';
-import type { ProfileUpdateInput, WebCredentialsLinkInput } from '@hooma/contracts';
-import type { IdentityRepository } from '../application/identity-repository.js';
-import {
-  normalizeSelectedProfileIdentities,
-  resolveEffectiveProfileIdentities,
-} from '../domain/profile-identities.js';
-import { resolveUserPresentation } from '../domain/profile-presentation.js';
-import type { TelegramIdentityInput } from '../domain/types.js';
-
-const identityUserSelect = {
-  id: true,
-  telegramUserId: true,
-  username: true,
-  firstName: true,
-  lastName: true,
-  photoUrl: true,
-  languageCode: true,
-  isPremium: true,
-} as const;
-
-const meSelect = {
-  id: true,
-  telegramUserId: true,
-  username: true,
-  authName: true,
-  authUsername: true,
-  displayAuthUsername: true,
-  firstName: true,
-  lastName: true,
-  photoUrl: true,
-  languageCode: true,
-  isPremium: true,
-  profile: { include: { favoriteClub: true } },
-  preference: true,
-  profileIdentities: { select: { type: true } },
-} satisfies Prisma.UserSelect;
-
-const publicProfileSelect = {
-  id: true,
-  username: true,
-  authName: true,
-  authUsername: true,
-  displayAuthUsername: true,
-  firstName: true,
-  lastName: true,
-  photoUrl: true,
-  profile: {
-    select: {
-      skillLevel: true,
-      skillRating: true,
-      preferredPositions: true,
-      bio: true,
-      favoriteClub: {
-        select: { id: true, name: true, slug: true, countryCode: true, logoUrl: true },
-      },
-    },
-  },
-  profileIdentities: { select: { type: true } },
-} satisfies Prisma.UserSelect;
-
-const presentationSelect = {
-  displayName: true,
-  photoUrl: true,
-} as const;
-
-type MeRecord = Prisma.UserGetPayload<{ select: typeof meSelect }>;
-type PublicProfileRecord = Prisma.UserGetPayload<{ select: typeof publicProfileSelect }>;
-type PresentationRecord = Prisma.UserProfilePresentationGetPayload<{
-  select: typeof presentationSelect;
-}>;
-
-function toMeView(user: MeRecord, presentation: PresentationRecord | null) {
-  const {
-    profileIdentities,
-    authName,
-    authUsername,
-    displayAuthUsername,
-    username: telegramUsername,
-    ...base
-  } = user;
-  const selectedIdentities = normalizeSelectedProfileIdentities(
-    profileIdentities.map((identity) => identity.type),
-  );
-  const effectiveIdentities = resolveEffectiveProfileIdentities(selectedIdentities);
-  const resolved = resolveUserPresentation(
-    {
-      username: telegramUsername,
-      authName,
-      authUsername,
-      displayAuthUsername,
-      firstName: base.firstName,
-      lastName: base.lastName,
-      photoUrl: base.photoUrl,
-    },
-    presentation,
-  );
-
-  return {
-    ...base,
-    telegramUsername,
-    ...resolved,
-    presentation: presentation
-      ? {
-          displayName: presentation.displayName,
-          photoUrl: presentation.photoUrl,
-        }
-      : null,
-    profile: base.profile
-      ? {
-          ...base.profile,
-          selectedIdentities,
-          effectiveIdentities,
-        }
-      : null,
-  };
-}
-
-function toPublicProfileView(user: PublicProfileRecord, presentation: PresentationRecord | null) {
-  const selectedIdentities = normalizeSelectedProfileIdentities(
-    user.profileIdentities.map((identity) => identity.type),
-  );
-  const effectiveIdentities = resolveEffectiveProfileIdentities(selectedIdentities);
-  const resolved = resolveUserPresentation(user, presentation);
-
-  return {
-    id: user.id,
-    ...resolved,
-    profile: user.profile
-      ? {
-          skillLevel: user.profile.skillLevel,
-          skillRating: user.profile.skillRating,
-          preferredPositions: user.profile.preferredPositions,
-          bio: user.profile.bio,
-          favoriteClub: user.profile.favoriteClub,
-          selectedIdentities,
-          effectiveIdentities,
-        }
-      : null,
-  };
-}
-
-function telegramIdentityData(input: TelegramIdentityInput) {
-  return {
-    ...(input.username !== undefined ? { username: input.username } : {}),
-    ...(input.firstName !== undefined ? { firstName: input.firstName } : {}),
-    ...(input.lastName !== undefined ? { lastName: input.lastName } : {}),
-    ...(input.photoUrl !== undefined ? { photoUrl: input.photoUrl } : {}),
-    ...(input.languageCode !== undefined ? { languageCode: input.languageCode } : {}),
-  };
-}
-
-function constraintTarget(error: Prisma.PrismaClientKnownRequestError) {
-  const target = error.meta?.target;
-  return Array.isArray(target) ? target.map(String) : [String(target ?? '')];
-}
+import type { TelegramIdentityInput } from "@hooma/auth";
+import type { UserModerationStatus } from "@hooma/contracts";
+import { Prisma, type PrismaClient } from "@hooma/database";
+import { replaceProfilePhoto } from "./prisma-avatar.repository.js";
+import type { ProfileIdentity } from "@hooma/contracts/profile";
+import type {
+  IdentityRepository,
+  LoginMethodsRecord,
+  MeRecord,
+  ProfileRecord,
+  ProfileWriteInput,
+  PublicProfileRecord,
+  SessionRecord,
+  TelegramLinkResult,
+  WebCredentialRecord,
+} from "../application/identity.repository.js";
 
 export class PrismaIdentityRepository implements IdentityRepository {
-  constructor(private readonly db: DatabaseClient) {}
+  constructor(private readonly db: PrismaClient) {}
 
-  async upsertTelegramUser(input: TelegramIdentityInput) {
-    const optionalIdentity = telegramIdentityData(input);
-
-    return this.db.user.upsert({
-      where: { telegramUserId: input.telegramUserId },
-      create: {
-        telegramUserId: input.telegramUserId,
-        ...optionalIdentity,
-        isPremium: input.isPremium ?? false,
-        profile: { create: {} },
-        preference: { create: {} },
-      },
-      update: {
-        ...optionalIdentity,
-        isPremium: input.isPremium ?? false,
-        profile: { upsert: { create: {}, update: {} } },
-        preference: { upsert: { create: {}, update: {} } },
-      },
-      select: identityUserSelect,
-    });
-  }
-
-  async linkTelegramIdentity(userId: string, input: TelegramIdentityInput) {
-    try {
-      return await this.db.$transaction(
-        async (tx) => {
-          const targetUser = await tx.user.findUnique({
-            where: { id: userId, deletedAt: null },
-            select: { id: true, telegramUserId: true },
-          });
-          if (!targetUser) return { status: 'user-not-found' as const };
-          if (targetUser.telegramUserId && targetUser.telegramUserId !== input.telegramUserId) {
-            return { status: 'user-already-linked' as const };
-          }
-
-          const telegramOwner = await tx.user.findUnique({
-            where: { telegramUserId: input.telegramUserId },
-            select: { id: true },
-          });
-          if (telegramOwner && telegramOwner.id !== userId) {
-            return { status: 'telegram-already-linked' as const };
-          }
-
-          const user = await tx.user.update({
-            where: { id: userId },
-            data: {
-              telegramUserId: input.telegramUserId,
-              ...telegramIdentityData(input),
-              isPremium: input.isPremium ?? false,
-            },
-            select: identityUserSelect,
-          });
-
-          return {
-            status:
-              targetUser.telegramUserId === input.telegramUserId ? 'already-linked' : 'linked',
-            user,
-          } as const;
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        return { status: 'telegram-already-linked' as const };
-      }
-      throw error;
-    }
-  }
-
-  async linkWebCredentials(userId: string, input: WebCredentialsLinkInput, hashedPassword: string) {
-    const email = input.email.toLowerCase();
-    const authUsername = input.username.toLowerCase();
-
-    try {
-      return await this.db.$transaction(
-        async (tx) => {
-          const targetUser = await tx.user.findUnique({
-            where: { id: userId, deletedAt: null },
-            select: {
-              id: true,
-              telegramUserId: true,
-              email: true,
-              authUsername: true,
-              authName: true,
-              firstName: true,
-              lastName: true,
-              username: true,
-            },
-          });
-          if (!targetUser) return { status: 'user-not-found' as const };
-
-          const credentialAccount = await tx.authAccount.findFirst({
-            where: { userId, providerId: 'credential' },
-            select: { id: true },
-          });
-          if (credentialAccount) {
-            return { status: 'web-credentials-already-linked' as const };
-          }
-          if (targetUser.email && targetUser.email.toLowerCase() !== email) {
-            return { status: 'current-email-conflict' as const };
-          }
-          if (targetUser.authUsername && targetUser.authUsername.toLowerCase() !== authUsername) {
-            return { status: 'current-username-conflict' as const };
-          }
-
-          const emailOwner = await tx.user.findUnique({
-            where: { email },
-            select: { id: true },
-          });
-          if (emailOwner && emailOwner.id !== userId) {
-            return { status: 'email-already-linked' as const };
-          }
-          const usernameOwner = await tx.user.findUnique({
-            where: { authUsername },
-            select: { id: true },
-          });
-          if (usernameOwner && usernameOwner.id !== userId) {
-            return { status: 'username-already-linked' as const };
-          }
-
-          const authName =
-            targetUser.authName ||
-            [targetUser.firstName, targetUser.lastName].filter(Boolean).join(' ').trim() ||
-            targetUser.username ||
-            input.username;
-
-          const user = await tx.user.update({
-            where: { id: userId },
-            data: {
-              email,
-              emailVerified: false,
-              authUsername,
-              displayAuthUsername: input.username,
-              authName,
-            },
-            select: identityUserSelect,
-          });
-
-          await tx.authAccount.create({
-            data: {
-              id: randomUUID(),
-              accountId: userId,
-              providerId: 'credential',
-              userId,
-              password: hashedPassword,
-            },
-          });
-
-          return { status: 'linked' as const, user };
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        const target = constraintTarget(error);
-        if (target.some((field) => field.includes('email'))) {
-          return { status: 'email-already-linked' as const };
-        }
-        if (target.some((field) => field.includes('authUsername'))) {
-          return { status: 'username-already-linked' as const };
-        }
-        return { status: 'web-credentials-already-linked' as const };
-      }
-      throw error;
-    }
-  }
-
-  getIdentityUser(userId: string) {
-    return this.db.user.findUnique({
-      where: { id: userId, deletedAt: null },
-      select: identityUserSelect,
-    });
-  }
-
-  async getMe(userId: string) {
-    const [user, presentation] = await Promise.all([
-      this.db.user.findUniqueOrThrow({
-        where: { id: userId },
-        select: meSelect,
-      }),
-      this.db.userProfilePresentation.findUnique({
-        where: { userId },
-        select: presentationSelect,
-      }),
-    ]);
-    return toMeView(user, presentation);
-  }
-
-  async getPublicProfile(userId: string) {
-    const [user, presentation] = await Promise.all([
-      this.db.user.findFirst({
-        where: { id: userId, deletedAt: null },
-        select: publicProfileSelect,
-      }),
-      this.db.userProfilePresentation.findUnique({
-        where: { userId },
-        select: presentationSelect,
-      }),
-    ]);
-    return user ? toPublicProfileView(user, presentation) : null;
-  }
-
-  async updateProfile(userId: string, input: ProfileUpdateInput) {
-    const { themeOverride, displayName, photoUrl, favoriteClubId, selectedIdentities, ...profile } =
-      input;
-    const profileUpdate = {
-      ...(profile.skillLevel !== undefined ? { skillLevel: profile.skillLevel } : {}),
-      ...(profile.skillRating !== undefined ? { skillRating: profile.skillRating } : {}),
-      ...(profile.preferredPositions !== undefined
-        ? { preferredPositions: profile.preferredPositions }
-        : {}),
-      ...(profile.profileAudience !== undefined
-        ? { profileAudience: profile.profileAudience }
-        : {}),
-      ...(profile.bio !== undefined ? { bio: profile.bio } : {}),
-      ...(favoriteClubId !== undefined
-        ? {
-            favoriteClub: favoriteClubId
-              ? { connect: { id: favoriteClubId } }
-              : { disconnect: true },
-          }
-        : {}),
-    };
-    const profileCreate = {
-      ...(profile.skillLevel !== undefined ? { skillLevel: profile.skillLevel } : {}),
-      ...(profile.skillRating !== undefined ? { skillRating: profile.skillRating } : {}),
-      ...(profile.preferredPositions !== undefined
-        ? { preferredPositions: profile.preferredPositions }
-        : {}),
-      ...(profile.profileAudience !== undefined
-        ? { profileAudience: profile.profileAudience }
-        : {}),
-      ...(profile.bio !== undefined ? { bio: profile.bio } : {}),
-      ...(favoriteClubId
-        ? {
-            favoriteClub: { connect: { id: favoriteClubId } },
-          }
-        : {}),
-    };
-    const presentationChanged = displayName !== undefined || photoUrl !== undefined;
-
+  async createWebIdentity(input: {
+    loginUsername: string;
+    passwordHash: string;
+    email: string | null;
+    displayUsername: string;
+    displayName: string;
+  }): Promise<string> {
     return this.db.$transaction(async (tx) => {
-      if (presentationChanged) {
-        await tx.userProfilePresentation.upsert({
+      const user = await tx.user.create({ data: {} });
+      await tx.userPresentation.create({
+        data: {
+          userId: user.id,
+          username: input.displayUsername,
+          displayName: input.displayName,
+        },
+      });
+      await tx.webCredential.create({
+        data: {
+          userId: user.id,
+          loginUsername: input.loginUsername,
+          passwordHash: input.passwordHash,
+          email: input.email,
+        },
+      });
+      return user.id;
+    });
+  }
+
+  async createWebCredentialForUser(input: {
+    userId: string;
+    loginUsername: string;
+    passwordHash: string;
+    email: string | null;
+  }): Promise<void> {
+    await this.db.webCredential.create({
+      data: {
+        userId: input.userId,
+        loginUsername: input.loginUsername,
+        passwordHash: input.passwordHash,
+        email: input.email,
+      },
+    });
+  }
+
+  findWebCredential(loginUsername: string): Promise<WebCredentialRecord | null> {
+    return this.db.webCredential.findUnique({
+      where: { loginUsername },
+      select: {
+        userId: true,
+        passwordHash: true,
+        failedLoginCount: true,
+        lockedUntil: true,
+      },
+    });
+  }
+
+  async recordLoginFailure(
+    userId: string,
+    failedLoginCount: number,
+    lockedUntil: Date | null,
+  ): Promise<void> {
+    await this.db.webCredential.update({
+      where: { userId },
+      data: { failedLoginCount, lockedUntil },
+    });
+  }
+
+  async recordLoginSuccess(userId: string): Promise<void> {
+    await this.db.webCredential.update({
+      where: { userId },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+  }
+
+  async createSession(userId: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await this.db.webSession.create({ data: { userId, tokenHash, expiresAt } });
+  }
+
+  findActiveSession(tokenHash: string): Promise<SessionRecord | null> {
+    return this.db.webSession.findFirst({
+      where: { tokenHash, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { userId: true },
+    });
+  }
+
+  async revokeSession(tokenHash: string): Promise<void> {
+    await this.db.webSession.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async findTelegramUserId(telegramUserId: bigint): Promise<string | null> {
+    const identity = await this.db.telegramIdentity.findUnique({
+      where: { telegramUserId },
+      select: { userId: true },
+    });
+    return identity?.userId ?? null;
+  }
+
+  async upsertTelegramIdentity(input: TelegramIdentityInput): Promise<string> {
+    const existing = await this.db.telegramIdentity.findUnique({
+      where: { telegramUserId: input.telegramUserId },
+      select: { userId: true },
+    });
+    if (existing) {
+      await this.refreshTelegramIdentity(existing.userId, input);
+      return existing.userId;
+    }
+
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const user = await tx.user.create({ data: {} });
+        await tx.telegramIdentity.create({
+          data: telegramIdentityData(user.id, input),
+        });
+        const username = await this.uniqueTelegramUsername(tx, input);
+        await tx.userPresentation.create({
+          data: {
+            userId: user.id,
+            username,
+            displayName:
+              [input.firstName, input.lastName].filter(Boolean).join(" ").trim() ||
+              input.username ||
+              "HOOMA member",
+            photoUrl: input.photoUrl ?? null,
+          },
+        });
+        return user.id;
+      });
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+      const concurrent = await this.db.telegramIdentity.findUnique({
+        where: { telegramUserId: input.telegramUserId },
+        select: { userId: true },
+      });
+      if (!concurrent) throw error;
+      await this.refreshTelegramIdentity(concurrent.userId, input);
+      return concurrent.userId;
+    }
+  }
+
+  async findLoginMethods(userId: string): Promise<LoginMethodsRecord | null> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        webCredential: { select: { loginUsername: true, email: true } },
+        telegramIdentity: { select: { telegramUsername: true } },
+      },
+    });
+    if (!user) return null;
+    return {
+      web: user.webCredential,
+      telegram: user.telegramIdentity,
+    };
+  }
+
+  async attachTelegramIdentityToUser(
+    userId: string,
+    input: TelegramIdentityInput,
+  ): Promise<TelegramLinkResult> {
+    return this.db.$transaction(async (tx) => {
+      const existingTelegram = await tx.telegramIdentity.findUnique({
+        where: { telegramUserId: input.telegramUserId },
+        select: { userId: true },
+      });
+      if (existingTelegram && existingTelegram.userId !== userId) {
+        return { kind: "telegram_conflict" };
+      }
+
+      const targetTelegram = await tx.telegramIdentity.findUnique({
+        where: { userId },
+        select: { telegramUserId: true },
+      });
+      if (targetTelegram && targetTelegram.telegramUserId !== input.telegramUserId) {
+        return { kind: "account_conflict" };
+      }
+
+      if (targetTelegram) {
+        await tx.telegramIdentity.update({
+          where: { userId },
+          data: telegramIdentityRefreshData(input),
+        });
+      } else {
+        await tx.telegramIdentity.create({
+          data: telegramIdentityData(userId, input),
+        });
+      }
+      return { kind: "linked", userId };
+    });
+  }
+
+  async findPublicProfile(username: string): Promise<PublicProfileRecord | null> {
+    const presentation = await this.db.userPresentation.findUnique({
+      where: { username },
+      select: {
+        username: true,
+        displayName: true,
+        photoUrl: true,
+        bio: true,
+        user: {
+          select: {
+            identities: true,
+            playerProfile: {
+              select: { skillLevel: true, preferredPositions: true, overallRating: true },
+            },
+            teamPlayers: {
+              where: { leftAt: null, active: true },
+              orderBy: { joinedAt: "asc" },
+              select: {
+                team: {
+                  select: { id: true, name: true, slug: true, badgeUrl: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!presentation) return null;
+    const identities = presentation.user.identities;
+    return {
+      presentation: {
+        username: presentation.username,
+        displayName: presentation.displayName,
+        photoUrl: presentation.photoUrl,
+        bio: presentation.bio,
+      },
+      identities,
+      player: identities.includes("PLAYER") ? presentation.user.playerProfile : null,
+      teams: presentation.user.teamPlayers.map((row) => row.team),
+    };
+  }
+
+  async findProfile(userId: string): Promise<ProfileRecord | null> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        identities: true,
+        presentation: {
+          select: { username: true, displayName: true, photoUrl: true, bio: true },
+        },
+        playerProfile: {
+          select: { skillLevel: true, preferredPositions: true, overallRating: true },
+        },
+      },
+    });
+    if (!user?.presentation) return null;
+    return {
+      id: user.id,
+      presentation: user.presentation,
+      identities: user.identities,
+      player: user.identities.includes("PLAYER") ? user.playerProfile : null,
+    };
+  }
+
+  async addProfileIdentity(userId: string, identity: ProfileIdentity): Promise<void> {
+    await this.db.$executeRaw(
+      Prisma.sql`
+        UPDATE "User"
+        SET "identities" = array_append("identities", CAST(${identity} AS "ProfileIdentity")),
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "id" = ${userId}
+          AND NOT (CAST(${identity} AS "ProfileIdentity") = ANY("identities"))
+      `,
+    );
+  }
+
+  async updateProfile(userId: string, input: ProfileWriteInput): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await replaceProfilePhoto(tx, userId, input.photoUrl);
+      await tx.userPresentation.update({
+        where: { userId },
+        data: {
+          username: input.username,
+          displayName: input.displayName,
+          bio: input.bio,
+        },
+      });
+      await tx.user.update({
+        where: { id: userId },
+        data: { identities: input.identities },
+      });
+      if (input.identities.includes("PLAYER") && input.player) {
+        await tx.playerProfile.upsert({
           where: { userId },
           create: {
             userId,
-            ...(displayName !== undefined ? { displayName } : {}),
-            ...(photoUrl !== undefined ? { photoUrl } : {}),
+            skillLevel: input.player.skillLevel,
+            preferredPositions: input.player.preferredPositions,
           },
           update: {
-            ...(displayName !== undefined ? { displayName } : {}),
-            ...(photoUrl !== undefined ? { photoUrl } : {}),
+            skillLevel: input.player.skillLevel,
+            preferredPositions: input.player.preferredPositions,
           },
         });
       }
-
-      await tx.playerProfile.upsert({
-        where: { userId },
-        create: {
-          user: { connect: { id: userId } },
-          ...profileCreate,
-        },
-        update: profileUpdate,
-      });
-
-      await tx.userPreference.upsert({
-        where: { userId },
-        create: {
-          user: { connect: { id: userId } },
-          ...(themeOverride !== undefined
-            ? {
-                themeOverride: themeOverride as
-                  'TELEGRAM' | 'LIGHT' | 'DARK' | 'MATCHDAY_NEON' | 'FUTURE_PITCH',
-              }
-            : {}),
-        },
-        update:
-          themeOverride !== undefined
-            ? {
-                themeOverride: themeOverride as
-                  'TELEGRAM' | 'LIGHT' | 'DARK' | 'MATCHDAY_NEON' | 'FUTURE_PITCH',
-              }
-            : {},
-      });
-
-      if (selectedIdentities !== undefined) {
-        await tx.userProfileIdentity.deleteMany({ where: { userId } });
-        if (selectedIdentities.length) {
-          await tx.userProfileIdentity.createMany({
-            data: selectedIdentities.map((type) => ({ userId, type })),
-          });
-        }
-      } else if (profile.profileAudience !== undefined) {
-        if (profile.profileAudience === 'FAN') {
-          await tx.userProfileIdentity.upsert({
-            where: { userId_type: { userId, type: 'FAN' } },
-            create: { userId, type: 'FAN' },
-            update: {},
-          });
-        } else {
-          await tx.userProfileIdentity.deleteMany({ where: { userId, type: 'FAN' } });
-        }
-      }
-
-      const [user, presentation] = await Promise.all([
-        tx.user.findUniqueOrThrow({
-          where: { id: userId },
-          select: meSelect,
-        }),
-        tx.userProfilePresentation.findUnique({
-          where: { userId },
-          select: presentationSelect,
-        }),
-      ]);
-      return toMeView(user, presentation);
     });
   }
+
+  async updatePresentation(
+    userId: string,
+    input: {
+      username: string;
+      displayName: string;
+      photoUrl: string | null;
+      bio: string | null;
+    },
+  ): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      await replaceProfilePhoto(tx, userId, input.photoUrl);
+      await tx.userPresentation.update({
+        where: { userId },
+        data: { username: input.username, displayName: input.displayName, bio: input.bio },
+      });
+    });
+  }
+
+  async findMe(userId: string): Promise<MeRecord | null> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        presentation: {
+          select: { username: true, displayName: true, photoUrl: true, bio: true },
+        },
+        platformRoles: {
+          where: { revokedAt: null, role: "PLATFORM_ADMIN" },
+          select: { role: true },
+        },
+        appManagerGrants: {
+          where: { revokedAt: null },
+          select: { capability: true },
+          orderBy: { capability: "asc" },
+        },
+        communityMemberships: {
+          where: { leftAt: null },
+          select: {
+            role: true,
+            community: { select: { id: true, name: true, slug: true } },
+          },
+          orderBy: { joinedAt: "asc" },
+        },
+        athletesMemberships: {
+          where: { leftAt: null },
+          select: {
+            role: true,
+            athletesCommunity: { select: { id: true, name: true, slug: true } },
+          },
+        },
+        teamPlayers: {
+          where: { leftAt: null },
+          select: {
+            team: { select: { id: true, name: true, slug: true, badgeUrl: true } },
+          },
+        },
+        teamResponsibilities: {
+          where: { revokedAt: null },
+          select: {
+            role: true,
+            team: { select: { id: true, name: true, slug: true, badgeUrl: true } },
+          },
+        },
+        teamCapabilityGrants: {
+          where: { revokedAt: null },
+          select: { teamId: true, capability: true },
+        },
+        sanctionsReceived: {
+          select: { actionType: true, expiresAt: true, clearedAt: true },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    });
+    if (!user?.presentation) return null;
+
+    const teamMap = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        slug: string;
+        badgeUrl: string | null;
+        isPlayer: boolean;
+        responsibilities: ("COACH" | "ASSISTANT")[];
+        capabilities: (
+          | "EDIT_TEAM"
+          | "MANAGE_ROSTER"
+          | "MANAGE_LINEUP"
+          | "CREATE_CHALLENGE"
+          | "RESPOND_TO_CHALLENGE"
+          | "MANAGE_TEAM_EVENTS"
+        )[];
+      }
+    >();
+
+    for (const row of user.teamPlayers) {
+      teamMap.set(row.team.id, {
+        ...row.team,
+        isPlayer: true,
+        responsibilities: [],
+        capabilities: [],
+      });
+    }
+    for (const row of user.teamResponsibilities) {
+      const existingTeam = teamMap.get(row.team.id) ?? {
+        ...row.team,
+        isPlayer: false,
+        responsibilities: [],
+        capabilities: [],
+      };
+      if (!existingTeam.responsibilities.includes(row.role)) {
+        existingTeam.responsibilities.push(row.role);
+      }
+      teamMap.set(row.team.id, existingTeam);
+    }
+    for (const grant of user.teamCapabilityGrants) {
+      const existingTeam = teamMap.get(grant.teamId);
+      if (existingTeam && !existingTeam.capabilities.includes(grant.capability)) {
+        existingTeam.capabilities.push(grant.capability);
+      }
+    }
+
+    return {
+      id: user.id,
+      presentation: user.presentation,
+      platformRoles: user.platformRoles.map(() => "PLATFORM_ADMIN" as const),
+      managerCapabilities: user.appManagerGrants.map((grant) => grant.capability),
+      moderation: moderationStatusFromRows(user.sanctionsReceived ?? [], new Date()),
+      communities: user.communityMemberships.map((membership) => ({
+        ...membership.community,
+        role: membership.role,
+      })),
+      athletesCommunities: user.athletesMemberships.map((membership) => ({
+        ...membership.athletesCommunity,
+        role: membership.role,
+      })),
+      teams: [...teamMap.values()],
+    };
+  }
+
+  async findModerationStatus(userId: string): Promise<UserModerationStatus> {
+    const user = await this.db.user.findUnique({
+      where: { id: userId },
+      select: {
+        sanctionsReceived: {
+          select: { actionType: true, expiresAt: true, clearedAt: true },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    });
+    return moderationStatusFromRows(user?.sanctionsReceived ?? [], new Date());
+  }
+
+  private async refreshTelegramIdentity(
+    userId: string,
+    input: TelegramIdentityInput,
+  ): Promise<void> {
+    await this.db.telegramIdentity.update({
+      where: { userId },
+      data: telegramIdentityRefreshData(input),
+    });
+  }
+
+  private async uniqueTelegramUsername(
+    tx: Prisma.TransactionClient,
+    input: TelegramIdentityInput,
+  ): Promise<string> {
+    const base = (input.username || `tg_${input.telegramUserId.toString()}`)
+      .replace(/[^a-zA-Z0-9_.-]/g, "_")
+      .slice(0, 48)
+      .toLowerCase();
+    let candidate = base;
+    let suffix = 0;
+    while (
+      await tx.userPresentation.findUnique({
+        where: { username: candidate },
+        select: { userId: true },
+      })
+    ) {
+      suffix += 1;
+      candidate = `${base}_${suffix}`.slice(0, 64);
+    }
+    return candidate;
+  }
+}
+
+function telegramIdentityData(userId: string, input: TelegramIdentityInput) {
+  return {
+    userId,
+    telegramUserId: input.telegramUserId,
+    telegramUsername: input.username ?? null,
+    firstName: input.firstName ?? null,
+    lastName: input.lastName ?? null,
+    photoUrl: input.photoUrl ?? null,
+    languageCode: input.languageCode ?? null,
+    isPremium: input.isPremium ?? false,
+  };
+}
+
+type ModerationSanctionRow = {
+  readonly actionType:
+    "YELLOW_CARD_WARNING" | "RED_CARD_BAN" | "TEMPORARY_BAN" | "READ_ONLY" | "ACCOUNT_DISABLED";
+  readonly expiresAt: Date | null;
+  readonly clearedAt: Date | null;
+};
+
+function moderationStatusFromRows(
+  sanctions: readonly ModerationSanctionRow[],
+  now: Date,
+): UserModerationStatus {
+  const active = sanctions.filter(
+    (sanction) => sanction.clearedAt === null && (!sanction.expiresAt || sanction.expiresAt > now),
+  );
+  const activeBan = active.find(
+    (sanction) => sanction.actionType === "RED_CARD_BAN" || sanction.actionType === "TEMPORARY_BAN",
+  );
+  const activeReadOnly = active.find((sanction) => sanction.actionType === "READ_ONLY");
+  return {
+    yellowCardCount: sanctions.filter((sanction) => sanction.actionType === "YELLOW_CARD_WARNING")
+      .length,
+    isBanned: Boolean(activeBan),
+    banExpiresAt: activeBan?.expiresAt?.toISOString() ?? null,
+    isReadOnly: Boolean(activeReadOnly),
+    readOnlyExpiresAt: activeReadOnly?.expiresAt?.toISOString() ?? null,
+    isDisabled: active.some((sanction) => sanction.actionType === "ACCOUNT_DISABLED"),
+  };
+}
+
+function telegramIdentityRefreshData(input: TelegramIdentityInput) {
+  return {
+    telegramUsername: input.username ?? null,
+    firstName: input.firstName ?? null,
+    lastName: input.lastName ?? null,
+    photoUrl: input.photoUrl ?? null,
+    languageCode: input.languageCode ?? null,
+    isPremium: input.isPremium ?? false,
+    lastAuthenticatedAt: new Date(),
+  };
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2002"
+  );
 }

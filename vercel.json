@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run db:generate && npm run build:packages && npm -w @hooma/api run build && npm -w @hooma/web run build",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.js": { "includeFiles": "node_modules/.prisma/client/**" }
+  },
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/index?__hooma_path=/api/$1" },
+    { "src": "/(health(?:/.*)?)", "dest": "/api/index?__hooma_path=/$1" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/index.html" }
+  ]
+}

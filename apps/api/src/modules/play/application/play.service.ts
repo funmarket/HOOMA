@@ -1,43 +1,110 @@
-import type { CommunityService } from '../../communities/application/community.service.js';
-import { AppError } from '../../../http/errors/app-error.js';
-import { balanceTeams } from '../domain/team-balance.js';
-import type { FormationSaveInput, PlayRepository } from './play-repository.js';
+import type {
+  PlayEventInviteInput,
+  PlayPlayerListingInput,
+  PlayTeamOfferInput,
+} from "@hooma/contracts/play";
+import { AppError } from "../../../http/errors/app-error.js";
+import type { PlayEventGateway, PlayTeamOfferGateway } from "./play-actions.js";
+import type { PlayPlayerListingRepository } from "./play.repository.js";
+
 export class PlayService {
   constructor(
-    private readonly repo: PlayRepository,
-    private readonly communities: CommunityService,
+    private readonly repository: PlayPlayerListingRepository,
+    private readonly teams: PlayTeamOfferGateway,
+    private readonly events: PlayEventGateway,
   ) {}
-  private async access(userId: string, eventId: string, write = false) {
-    const access = await this.repo.getAccess(eventId);
-    if (!access) throw new AppError(404, 'PLAY_EVENT_NOT_FOUND', 'Play event not found.');
-    if (write && access.createdByUserId !== userId)
-      await this.communities.requireManager(userId, access.communityId);
-    else await this.communities.requireMembership(userId, access.communityId);
-    return access;
+
+  listPublic(limit = 30) {
+    return this.repository.listPublic(Math.min(Math.max(limit, 1), 100));
   }
-  async randomize(userId: string, eventId: string) {
-    await this.access(userId, eventId);
-    return { teams: balanceTeams(await this.repo.confirmedPlayers(eventId), 2) };
+
+  openMatches(limit = 50, cursor?: string) {
+    return this.events.listOpenPlay({
+      limit: Math.min(Math.max(limit, 1), 100),
+      ...(cursor ? { cursor } : {}),
+    });
   }
-  async listFormations(userId: string, eventId: string) {
-    await this.access(userId, eventId);
-    return this.repo.listFormations(eventId);
+
+  matchDetail(userId: string, eventId: string) {
+    return this.events.getVisiblePlay(eventId, userId);
   }
-  async createFormation(userId: string, eventId: string, input: FormationSaveInput) {
-    await this.access(userId, eventId, true);
-    return this.repo.createFormation(userId, eventId, input);
+
+  getMine(userId: string) {
+    return this.repository.getMine(userId);
   }
-  async updateFormation(
-    userId: string,
-    eventId: string,
-    formationId: string,
-    input: FormationSaveInput,
-  ) {
-    await this.access(userId, eventId, true);
-    return this.repo.updateFormation(formationId, input);
+
+  saveMine(userId: string, input: PlayPlayerListingInput) {
+    return this.repository.saveMine(userId, input);
   }
-  async publishFormation(userId: string, eventId: string, formationId: string) {
-    await this.access(userId, eventId, true);
-    return this.repo.publishFormation(formationId);
+
+  async removeMine(userId: string) {
+    return { removed: await this.repository.removeMine(userId) };
+  }
+
+  managedPlayEvents(userId: string) {
+    return this.events.listManagedPlayEvents(userId);
+  }
+
+  async sendTeamOffer(userId: string, listingId: string, input: PlayTeamOfferInput) {
+    const target = await this.repository.resolveTarget(listingId, "TEAM");
+    if (!target) {
+      throw new AppError(
+        404,
+        "PLAY_TEAM_TARGET_NOT_AVAILABLE",
+        "This player is no longer looking for a Team",
+      );
+    }
+    return this.teams.sendPlayerOfferToUser(
+      userId,
+      input.teamId,
+      target.userId,
+      input.message ?? null,
+    );
+  }
+
+  async sendEventInvite(userId: string, listingId: string, input: PlayEventInviteInput) {
+    const target = await this.repository.resolveTarget(listingId, "GAME");
+    if (!target) {
+      throw new AppError(
+        404,
+        "PLAY_GAME_TARGET_NOT_AVAILABLE",
+        "This player is no longer looking for a Game",
+      );
+    }
+    return this.events.invitePlayer(userId, input.eventId, target.userId);
+  }
+
+  async actionState(userId: string) {
+    const [offers, invites] = await Promise.all([
+      this.teams.pendingPlayerOffersForRecruiter(userId),
+      this.events.pendingPlayerInvitesForManager(userId),
+    ]);
+    const [teamListings, gameListings] = await Promise.all([
+      this.repository.listByUserIds(
+        [...new Set(offers.map((offer) => offer.targetUserId))],
+        "TEAM",
+      ),
+      this.repository.listByUserIds(
+        [...new Set(invites.map((invite) => invite.targetUserId))],
+        "GAME",
+      ),
+    ]);
+    const teamListingByUser = new Map(
+      teamListings.map((listing) => [listing.userId, listing.listingId]),
+    );
+    const gameListingByUser = new Map(
+      gameListings.map((listing) => [listing.userId, listing.listingId]),
+    );
+
+    return {
+      teamOffers: offers.flatMap((offer) => {
+        const listingId = teamListingByUser.get(offer.targetUserId);
+        return listingId ? [{ offerId: offer.id, teamId: offer.teamId, listingId }] : [];
+      }),
+      eventInvites: invites.flatMap((invite) => {
+        const listingId = gameListingByUser.get(invite.targetUserId);
+        return listingId ? [{ inviteId: invite.id, eventId: invite.eventId, listingId }] : [];
+      }),
+    };
   }
 }

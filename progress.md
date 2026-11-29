@@ -1,0 +1,131 @@
+# HOOMA — Durable Progress Ledger
+
+Status: **HISTORICAL / NON-AUTHORITATIVE EVIDENCE**
+
+This file retains durable implementation milestones that are useful across sessions. It is not a branch-status board, release queue, roadmap, or source of product/architecture authority.
+
+Canonical authority remains in `requirements.md`, `structure.md`, `docs/DECISIONS.md`, and `docs/CANONICAL_MODEL.md`. Working discipline remains in `AGENTS.md` and `docs/LIVING_BUILD_PLAN.md`.
+
+Do not store current branch heads, pull-request state, commit SHAs, CI run IDs, deployment IDs, temporary candidates, sequencing gates, or “next task” roadmaps here. When a task depends on mutable repository/runtime state, inspect that state live.
+
+---
+
+## Current durable implementation milestones
+
+### Home and navigation
+
+- Permanent bottom navigation is `Home | Play | Watch | HOOMA | Athletes`.
+- Home exposes the six source-backed gateways `HOOMA | Teams | Pitch | Places | Ride | Requests`.
+- Pitch remains an independent `/pitch` product even though Athletes owns the fifth permanent navigation slot.
+- Gamers remains an independent `/gamers` route family and is not a Home gateway.
+- FundMe and Donations are represented inside the Help/Requests navigation family rather than as Home gateways.
+
+### Identity and authentication
+
+- HOOMA uses one canonical User with separate Web and Telegram authentication transports.
+- Web passwords use Argon2id.
+- WebSession activity remains Identity-owned and is not generic online/offline presence.
+- Telegram-backed Web password recovery remains Identity-owned and does not create a second user/account authority.
+- Server-side authorization is authoritative; UI visibility is never the security boundary.
+- Identity owns managed profile avatars and existing external photo URLs. Managed avatar uploads use shared master-only WebP processing, scoped object keys, pre-PUT Outbox reconciliation, and reference-checked Worker cleanup on replacement or removal.
+
+### Communities, Teams and Play
+
+- HOOMA Community creation remains Communities-owned.
+- Communities-owned Community identity media supports one independently selected logo and one banner: existing external HTTP(S) URL references remain unchanged, while new managed JPEG/PNG/WebP uploads use shared `PHOTO_STANDARD` master-only WebP processing and typed `COMMUNITY_LOGO` / `COMMUNITY_BANNER` object keys.
+- Managed Community image writes prepare durable Community-owned Outbox reconciliation before PUT, adopt exact planned keys transactionally, and schedule old managed-object cleanup on replacement/removal through the existing Worker with reference protection. Community creator/Platform Admin authorization and membership, privacy, join, Coach, archive, list/detail and navigation behavior remain under their existing owners.
+- Community create/edit forms support separate URL, upload and empty selections for logo and banner; managed images use the Community-owned public delivery route, and existing external URL rows require no backfill or ingestion.
+
+- Team creation remains Teams-owned and uses a canonical HOOMA Community context where required.
+- Team create/edit preserves external badge/banner URL compatibility and now also accepts direct JPEG/PNG/WebP uploads. Teams owns the managed descriptors, typed `TEAM_BADGE` / `TEAM_BANNER` object keys, public delivery routes, and Outbox/Worker replacement cleanup.
+- Teams owns its roster, lineup/published-lineup, player-offer, Team challenge and TeamGame lifecycles.
+- Current Team challenge creation/acceptance does not contain a separate five-active-player plus published-lineup readiness gate. Such a rule must not be inferred from old documentation.
+- Play remains responsible for its own discovery/orchestration while Teams and Events retain their owning-domain lifecycle truth.
+
+### Athletes
+
+- Athletes is an independent HOOMA-connected domain with its own community, membership and join-request lifecycle.
+- Athletes has member-authorized Whistle integration through the shared Whistle engine.
+- Athletes owns a private Founder-curated Photo Board with durable metadata and object-storage image bytes.
+- Shared PHOTO_STANDARD processing, key planning and writing support explicit domain-selected variants with full-set defaults and complete pre-write output validation. Athletes Photo Board selects master only, avoiding discarded card/thumb encodes while preserving its existing persistence, delivery and cleanup lifecycle; PageBanner processing is unchanged.
+- Athletes owns its private Calendar and Calendar RSVP lifecycle independently from generic Event RSVP.
+- Athletes member presentation may project Identity-owned WebSession last-seen data without creating real-time presence or a second profile model.
+- Athletes Requests is a projection of canonical Requests data, not separate Requests persistence.
+
+### Requests / Help
+
+- Requests is implemented as one canonical `HelpRequest` domain.
+- Request Type is exactly `SPORT | COMMUNITY`; standalone “All Requests” is an unfiltered presentation/query state, not a third type.
+- Requests has server-backed text search, taxonomy/filtering, current REQUESTS/PLAY/ATHLETES projections, create/detail/lifecycle presentation, requester identity projection, Request media, and private response coordination.
+- A PostgreSQL integration test exercises Requests media preparation, canonical replacement and deletion with the real Prisma repository and Outbox Worker, including referenced-object protection, abandoned-upload recovery, and legacy-key rejection using controlled object storage.
+- Request uploads use shared `PHOTO_STANDARD` master-only processing and typed `REQUEST_PHOTO` keys. The existing one-image metadata record, validated external URL option, private delivery, owner authorization, and preparation/replacement Outbox lifecycle remain Requests-owned; the Worker supports legacy keys and checks typed-key scope, identity, and current references before cleanup.
+- Optional precise `fullAddress` is persisted but not exposed through current public/member Request read DTOs.
+- Donations now owns independent `DonationOffer`, `DonationClaim` and ordered `DonationImage` persistence, public/member APIs, taxonomy-backed free-item creation/discovery, private claim transitions, concurrent stock reservation, protected pickup access and four-photo storage/delivery/cleanup. Its responsive frontend provides offer creation, search/filter, detail, claim and photo management.
+- FundMe is implemented as an independent Fundraising domain with campaign discovery/detail, publisher and audience authorization, Cash/Crypto intents, manager confirmation/void audit events, confirmed-only derived totals, organizer updates, one managed cover and deadline expiry. It does not process or hold funds; budget-item planning remains future scope.
+- Fundraising has a real PostgreSQL repository integration test for concurrent same-key idempotency, serialized duplicate confirmation and confirmation/void races, immutable event history/reasons, and totals/supporter counts that include confirmed contributions only.
+
+### Watch
+
+- Watch location filters retain accessible names when phone captions are hidden and give the native select controls the shared minimum touch height. Existing filtering, category selection and navigation remain Watch-owned.
+- Watch Cultural Events own one optional poster separately from canonical Place photos and the `WATCH_TOP` PageBanner. Existing external URLs remain compatible; new managed uploads use `PHOTO_STANDARD` master-only WebP processing, typed scoped `WATCH_MEDIA` keys, exact pre-PUT Outbox intent, transactional adoption and reference-safe Worker cleanup. Match team-logo URLs remain a separate `WatchEventDetails` owner packet.
+
+### Ride
+
+- Ride vehicle-photo uploads use shared validation-only decoding before storage, enforcing actual format, declared MIME, byte and decoded-pixel limits while preserving original bytes, EXIF metadata, one-photo ownership, legacy reads and the existing replacement/cleanup lifecycle.
+- Ride vehicle-photo writes now persist exact-key reconciliation intent before PUT; adoption, replacement cleanup and deletion cleanup use the existing Ride repository and Outbox transaction boundary. The Worker validates the full legacy key identity and preserves current references before physical deletion.
+
+- Ride has domain-owned offers, requests, participation, compensation terms, destination/reference policy, private meeting-point handling and vehicle-photo metadata.
+- Ride supports Community-targeted Request projection without transferring RideRequest ownership to Communities or HOOMA NOW.
+- Ride uses the shared Whistle engine through Ride-owned authorization rather than a separate chat/message store.
+- Ride cash terms are advertised Ride terms; Ride does not become a payment processor merely because a record mentions cash.
+
+### Gamers
+
+- Gamers owns a persisted game catalog, game-specific GamerProfile records, discovery, challenge lifecycle and accepted global Arena projection.
+- Direct Gamer Whistle uses the shared Whistle engine through server-derived Gamer pair authorization.
+- EA SPORTS FC Mobile has a bounded match-session/result-verification bridge over accepted Gamer challenges.
+- HOOMA does not claim to observe external gameplay that it does not actually receive.
+- Future Gamer ranking or Squad behavior must not be reported as implemented unless current source proves it.
+
+### Whistle
+
+- HOOMA has one shared Whistle engine.
+- Current shared invariants include the bounded grapheme limit, global UTC-day send quota, next-UTC-midnight expiry, Redis-only body storage and PostgreSQL metadata only.
+- Product domains authorize their own supported Whistle contexts; no domain may create a parallel durable chat merely to reuse Whistle presentation.
+
+### Storage and persistence
+
+- PostgreSQL is durable business truth.
+- Redis/Valkey is used only for explicitly transient/disposable state.
+- Managed media bytes live in S3-compatible object storage while owning domains retain their business metadata/authorization.
+- Step 13/B1 adds the bounded PageBanner backend foundation: eleven approved page-top placements, Admin-only placement/slide lifecycle with canonical AuditWriter ownership, signed public reads, `PAGE_BANNER_STANDARD` object variants, and durable outbox/Worker reconciliation and cleanup. The shared public runtime is adopted by all eleven canonical page-top roots; initial artwork and runtime deployment remain separate concerns.
+- Platform Admin PageBanner control-room management uses the shared Web Admin shell and frontend API seam to manage the eleven placements and up to three ordered slides per placement, including enablement, metadata, destinations, artwork upload/replacement, reorder and deletion. Public rendering, initial artwork and runtime deployment remain separate concerns.
+- Global Media Step 18 (`ADM0` reasoned media moderation through canonical owners) is **CLOSED by Product Owner acceptance**. The first bounded PageBanner adapter extends the existing Admin slide-deletion action with a required trimmed reason (maximum 1,000 characters), stored in the existing deletion audit metadata atomically with the owner's reference deletion and cleanup Outbox event. Bashir reports that he inspected the remaining Places, Gear Up Product, Requests, and Ride owner flows and confirmed they work as intended; no additional implementation was required for acceptance. This is owner inspection evidence, not a claim that each flow was introduced by a dedicated PR or independently re-tested in this closure turn. No global moderation queue or storage-ownership change is introduced.
+- Public PageBanner metadata reads retain their 15-second freshness and per-placement request deduplication within the stable frontend API instance. The public artwork version follows the owning media identity; fresh metadata may reuse the original still-valid signed URL for unchanged artwork without extending its expiry. One serial session pass prepares the remaining canonical placements only after the active mounted banner has decoded and reached a visible frame, or has terminally settled empty, disabled or failed. New active ownership pauses subsequent background metadata and queued-image starts; stale owners cannot resume the queue. Already-started work may finish, and active navigation preparation remains independent of the single background first-image slot. Routes without a mounted banner do not trigger unrelated preparation. Image resources are bounded to one selected first frame per placement; failures, invalidation, cancellation and expiry discard unusable resources without a polling loop. Home is eagerly imported, exact canonical roots resolve their PageBanner placement, and standard Home Gateway clicks use SPA navigation with the existing placement prefetch path. A fresh synchronous metadata peek can reuse a retained decoded image on the first route-switch render only while current eligibility and the selected URL still match; all other image presentation remains decode-gated. Browser performance acceptance requires separate measured evidence; source and unit checks do not establish a live timing improvement.
+- PageBanner versioned delivery uses a domain-owned API byte route and the existing storage port, immutable success caching and content ETags. Metadata and errors are not HTTP-cached; the frontend distinguishes immutable resources from expiring signed descriptors. Regression coverage includes canonical Admin replacement/disable/delete, current-reference checks, reference-safe cleanup and persistent browser-cache reuse. This is a delivery refinement; cold-entry layout and metadata latency remain separate.
+- A dedicated PageBanner browser comparison harness builds both pull-request revisions and exercises the compiled app with identical versioned immutable WebP fixtures and an explicitly shared artwork-bandwidth budget. It records cold entry, in-app navigation, metadata-expired revisits, layout-shift observations, required phone widths and replacement/disable metadata behavior. The comparison retains raw request/decode/visible-frame observations and byte counts. These fixtures do not certify live backend, Admin authorization or Telegram performance.
+- Existing Place gallery mutations serialize per canonical Place through transaction-held PostgreSQL row locks. Deterministic independent-connection regressions cover capacity, quota errors, add/delete/reorder races, stale membership, prepared-upload intent rollback, legacy galleries, cover ordering and independent Places; existing ownership and durable cleanup regressions remain applicable.
+- Place metadata saves preserve canonical gallery identities, URLs and order; legacy gallery fields are rejected by the metadata contract. Edit Place and Pitch management use the same Places-owned media controls and existing narrower media permissions. Initial four-URL Place suggestion remains separate.
+- Managed Place object cleanup is Places-owned and durable through the existing Outbox/Worker lifecycle. Pre-upload intent and transactionally fenced publication protect attachment; gallery deletion commits cleanup intent atomically. PostgreSQL regressions cover interrupted API execution, Worker restart, controlled storage failure/retry, terminal failure, invalid keys, reference protection and E1A gallery preservation.
+- Place/Pitch photo replacement is a Places-owned one-for-one transaction: each replacement uses a new image identity, retains its prior sort/cover slot and preserves caller quota; old managed bytes retire through existing Outbox with stale selection rejected and refreshed in the shared Place/Pitch manager.
+- Place managed uploads now use shared `PHOTO_STANDARD` master-only processing and typed configured-scope `PLACE_PHOTO` keys. Nullable internal `PlaceImage.objectKey` preserves the exact new key without changing public DTOs; historical rows retain legacy delivery/cleanup fallback with no backfill. The existing Places-owned preparation, gallery transaction, signed delivery and Outbox/Worker lifecycle now validate exact intent keys, configured scope, Place/image identity, master variant and current references.
+- Gear Up Product owns its managed and external Product images separately from the Places-owned Gear Up Store gallery. New uploads use shared `PHOTO_STANDARD` master-only processing and typed scoped `GEAR_UP_PRODUCT` keys. Legacy keys retain signed reads and reference-safe Outbox/Worker cleanup without backfill. Existing authorization, visibility, configured limit, ordering, and external-URL behavior remain Gear Up-owned.
+- Athletes Calendar event photos use shared `PHOTO_STANDARD` master-only processing and typed scoped `ATHLETES_CALENDAR` keys. New writes fail closed when storage does not preserve the planned key; legacy and typed keys retain private signed reads and reference-safe Outbox/Worker cleanup without backfill. Existing Founder/member authorization, one-photo-or-external-URL behavior, private Calendar/RSVP lifecycle and Event/Watch separation remain Athletes-owned.
+- Durable schema changes use committed migrations; production `prisma db push` is not a migration strategy.
+- Durable asynchronous side effects use the established outbox/Worker pattern where required.
+
+### Payments boundary
+
+- There is no current live Payments domain; documentation must not invent active rails, providers, rollout plans, or settlement behavior.
+- The retained historical Payments design names `CASH | TELEGRAM_STARS` as initial rails unless a later explicit Payments decision changes them.
+- FundMe's target Cash/Crypto contribution coordination is Fundraising-owned and does not make Crypto a Payments rail or authorize card/provider checkout.
+
+---
+
+## Evidence discipline
+
+A durable milestone belongs here only when it remains useful after branch heads, pull requests, CI runs and deployments change.
+
+For present-tense questions such as “what is open?”, “what is deployed?”, “what is the current head?”, or “what should merge next?”, inspect the live repository/runtime instead of reading this ledger.
+
+For behavior claims, trace the current owning source, contracts, migrations, tests and runtime evidence as appropriate. If the current implementation contradicts this ledger, the live implementation proves what exists and this ledger must be corrected without inventing replacement behavior.

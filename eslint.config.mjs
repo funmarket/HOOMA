@@ -1,31 +1,15 @@
-import tseslint from 'typescript-eslint';
-import reactHooks from 'eslint-plugin-react-hooks';
+import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/prisma/migrations/**'] },
+  {
+    ignores: ["**/dist/**", "**/node_modules/**", "coverage/**"],
+  },
   ...tseslint.configs.recommended,
   {
-    files: ['apps/miniapp/**/*.{ts,tsx}'],
-    plugins: { 'react-hooks': reactHooks },
+    files: ["**/*.{ts,tsx}"],
     rules: {
-      ...reactHooks.configs.recommended.rules,
-      'no-restricted-globals': [
-        'error',
-        { name: 'fetch', message: 'Use shared/api/http-client.ts.' },
-      ],
-    },
-  },
-  {
-    files: ['apps/miniapp/src/shared/api/http-client.ts'],
-    rules: { 'no-restricted-globals': 'off' },
-  },
-  {
-    files: ['apps/api/src/http/**/*.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        { patterns: ['@hooma/database', '**/infrastructure/database/**'] },
-      ],
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/consistent-type-imports": "error",
     },
   },
 );

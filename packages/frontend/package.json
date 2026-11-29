@@ -1,0 +1,40 @@
+{
+  "name": "@hooma/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ./scripts/copy-css.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hooma/contracts": "0.1.0",
+    "@hooma/ui": "0.1.0",
+    "react": "19.1.1",
+    "react-router-dom": "7.18.2"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.12",
+    "typescript": "5.9.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./gamer-onboarding": {
+      "types": "./src/gamers/onboarding.ts",
+      "default": "./dist/gamers/onboarding.js"
+    },
+    "./communities.css": "./src/communities/communities.css",
+    "./teams.css": "./src/teams/teams.css",
+    "./play.css": "./src/events/play.css",
+    "./play-player-listing.css": "./src/events/play-player-listing.css",
+    "./whistle.css": "./src/whistle/whistle.css",
+    "./gamers.css": "./src/gamers/gamers.css",
+    "./gamers-home.css": "./src/gamers/gamers-home.css",
+    "./hooma-now.css": "./src/discovery/hooma-now.css"
+  }
+}

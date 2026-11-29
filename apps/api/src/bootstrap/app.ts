@@ -1,56 +1,37 @@
-import express from 'express';
-import cors, { type CorsOptions } from 'cors';
-import helmet from 'helmet';
-import type { AppContainer } from './container.js';
-import { env } from '../config/env.js';
-import { requestId } from '../http/middleware/request-id.js';
-import { errorHandler } from '../http/middleware/error-handler.js';
-import { sessionAuth, telegramAuth } from '../http/middleware/auth.js';
-import { rateLimit } from '../http/middleware/rate-limit.js';
-import { v1Router } from '../http/v1/router.js';
-import { telegramWebhookRouter } from '../modules/payments/http/telegram-webhook.controller.js';
+import cors from "cors";
+import express from "express";
+import helmet from "helmet";
+import type { ApiConfig } from "@hooma/config";
+import type { AppContainer } from "./container.js";
+import { createHealthRouter } from "../http/system/health.routes.js";
+import { createPublicV1Router } from "../http/public-v1/router.js";
+import { createMemberV1Router } from "../http/v1/router.js";
+import { errorHandler } from "../http/errors/error-handler.js";
+import { createApiRateLimitMiddleware } from "../http/rate-limit/api-rate-limit.middleware.js";
 
-function corsOptions(): CorsOptions {
-  if (env.NODE_ENV !== 'production') return { origin: true, credentials: false };
-
-  return {
-    credentials: false,
-    origin(origin, callback) {
-      // Server-to-server requests such as health checks and Telegram webhooks
-      // do not carry a browser Origin header and must remain reachable.
-      if (!origin) return callback(null, true);
-
-      // The API can boot before the Mini App receives its public URL. Until
-      // APP_BASE_URL is configured, browser CORS stays fail-closed.
-      if (!env.APP_BASE_URL) return callback(null, false);
-
-      return callback(null, origin === env.APP_BASE_URL);
-    },
-  };
-}
-
-export function buildApp(container: AppContainer) {
+export function createApp(config: ApiConfig, container: AppContainer) {
   const app = express();
-  app.disable('x-powered-by');
-  app.set('json replacer', (_key: string, value: unknown) =>
-    typeof value === 'bigint' ? value.toString() : value,
-  );
+  app.disable("x-powered-by");
+  app.set("trust proxy", config.API_TRUST_PROXY_HOPS);
   app.use(helmet());
-  app.use(cors(corsOptions()));
-  app.use(express.json({ limit: '256kb' }));
-  app.use(requestId);
-  app.get('/health', (_req, res) => res.json({ ok: true, service: 'hooma-api' }));
   app.use(
-    '/webhooks/telegram',
-    telegramWebhookRouter(container.services.payments, container.telegram),
+    cors({
+      origin: [config.WEB_ORIGIN, config.TELEGRAM_ORIGIN],
+      credentials: true,
+    }),
   );
+  app.use(express.json({ limit: "1mb" }));
+  app.use(createHealthRouter(container.readinessService));
   app.use(
-    '/api/v1',
-    rateLimit(container.rateLimitStore, { scope: 'api', windowMs: 60_000, max: 180 }),
-    sessionAuth(container.services.auth),
-    telegramAuth(container.services.identity, { optional: true }),
-    v1Router(container),
+    "/api/public/v1",
+    createApiRateLimitMiddleware(container.apiRateLimiter, { bucket: "public" }),
   );
+  app.use("/api/public/v1", createPublicV1Router(container, config));
+  app.use(
+    "/api/v1",
+    createApiRateLimitMiddleware(container.apiRateLimiter, { bucket: "member-preauth" }),
+  );
+  app.use("/api/v1", createMemberV1Router(container, config));
   app.use(errorHandler);
   return app;
 }

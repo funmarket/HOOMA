@@ -1,0 +1,28 @@
+{
+  "name": "@hooma/telegram",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm -w @hooma/web run dev",
+    "build": "npm -w @hooma/frontend run build && npm -w @hooma/web run build",
+    "typecheck": "npm -w @hooma/web run typecheck",
+    "preview": "npm -w @hooma/web run preview",
+    "start": "node ../../scripts/serve-static.mjs ../web/dist"
+  },
+  "dependencies": {
+    "@hooma/contracts": "0.1.0",
+    "@hooma/frontend": "0.1.0",
+    "@hooma/ui": "0.1.0",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "react-router-dom": "7.18.2"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.12",
+    "@types/react-dom": "19.1.9",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.9.2",
+    "vite": "7.3.7"
+  }
+}
