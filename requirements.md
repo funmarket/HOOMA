@@ -261,13 +261,11 @@ Requirements include:
 
 The product-owner-approved app-wide visual foundation is canonical here. New or repaired surfaces should consume shared tokens that implement these rules instead of inventing page-local systems:
 
-- background `#050605`, normal surface `#0b0c0a`, raised surface `#0e0f0d`;
-- structural outline `rgba(190, 180, 145, 0.22)`;
-- primary readable text uses the approved near-white role `#F5F4EF` / `#F7F7F7`; descriptive/body text uses `#F7F7F7`; metadata `#B8B5AD`; placeholder `#858780`; ordinary UI icons use Brilliant Silver `#A9B0B4` unless explicitly assigned another product/semantic color;
-- interactive accent `#AEF02F`;
-- semantic state colors remain shared: positive/active green, people identity blue, warning orange, destructive/error red, and restrained gold for brand/title emphasis rather than status;
-- normal mobile baselines use 24px page titles, 20px section titles, 17px card titles, 16px body text, 14px metadata, 12px eyebrows/readability floor, 48px controls/touch targets, 18px card radius, and 14px control radius;
-- pages may scroll vertically and repeatable rails may scroll horizontally; meaningful copy, controls, and cards must not be shrunk merely to fit one viewport.
+- Dark is the default. It uses a `#131314` canvas, `#1e1f20` surfaces, `#282a2c` raised surfaces, `#333537` hairlines, and `#e3e3e3` / `#9aa0a6` text. Light uses a `#f8fafc` canvas, `#ffffff` surfaces, `#f1f5f9` tracks, `#cbd5e1` hairlines, and `#0f172a` / `#475569` text.
+- Volt Lime owns interactive emphasis. Dark uses `#a3e635`. Light uses `#65a30d` contours and `#4d7c0f` for readable action labels. People identity, warnings and destructive states keep their distinct semantic roles. Gold is reserved for brand accents.
+- Shared actions use 16px sans-serif labels, 22px line height, 48px minimum targets, and surface-matched pill backgrounds. Their single-color 1.5px contour and 3px lower lip compress on press. Segments use a pill track with 4px padding and an outlined active state with a 2px lip.
+- Use 24px page titles, 20px section titles, 17px card titles, 16px body text, 14px metadata, 12px eyebrows, 18px cards, and 14px form fields. Fields use consistent height and spacing. Make selection and focus visible in both modes.
+- Pages may scroll vertically and repeatable rails may scroll horizontally. Preserve normal reading size and touch targets as the layout adapts.
 
 Approved brand/home artwork is source-controlled product material. Reuse the exact approved asset or a faithful delivery derivative; do not replace it with guessed artwork. Runtime asset paths and current UI source are authoritative for what is actually shipped, while product acceptance rules belong in this file.
 

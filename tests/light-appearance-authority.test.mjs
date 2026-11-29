@@ -45,43 +45,48 @@ test("Light appearance exposes the complete high-contrast HOOMA palette", async 
   const css = await readFile(themeCss, "utf8");
   const light = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/)?.[1] ?? "";
 
-  assert.match(light, /--app-bg:\s*#f0f2f5/);
-  assert.match(light, /--app-surface:\s*#ffffff/);
-  assert.match(light, /--app-subtle:\s*#efefef/);
-  assert.match(light, /--app-text-strong:\s*#050505/);
-  assert.match(light, /--app-text:\s*#262626/);
-  assert.match(light, /--app-text-secondary:\s*#65676b/);
-  assert.match(light, /--app-accent:\s*#2f6f3e/);
-  assert.match(light, /--app-gold:\s*#8a6500/);
-  assert.match(light, /--app-positive:\s*#15803d/);
-  assert.match(light, /--hooma-ui-bg:\s*#f0f2f5/);
+  assert.match(light, /--hooma-ui-bg:\s*#f8fafc/);
   assert.match(light, /--hooma-ui-surface:\s*#ffffff/);
-  assert.match(light, /--hooma-ui-text:\s*#050505/);
-  assert.match(light, /--hooma-ui-accent:\s*#2f6f3e/);
-  assert.match(light, /--app-people-blue:\s*#0866ff/);
+  assert.match(light, /--hooma-ui-subtle:\s*#f1f5f9/);
+  assert.match(light, /--hooma-ui-outline:\s*#cbd5e1/);
+  assert.match(light, /--hooma-ui-text:\s*#0f172a/);
+  assert.match(light, /--hooma-ui-text-description:\s*#475569/);
+  assert.match(light, /--hooma-ui-accent:\s*#65a30d/);
+  assert.match(light, /--hooma-ui-accent-text:\s*#4d7c0f/);
+  assert.match(light, /--app-gold:\s*#8a6500/);
+  assert.match(light, /--app-people-blue:\s*#1d4ed8/);
 });
 
 test("Light palette text and primary actions preserve readable contrast", () => {
-  assert.ok(contrastRatio("#262626", "#ffffff") >= 4.5);
-  assert.ok(contrastRatio("#65676b", "#ffffff") >= 4.5);
-  assert.ok(contrastRatio("#ffffff", "#2f6f3e") >= 4.5);
-  assert.ok(contrastRatio("#15803d", "#ffffff") >= 4.5);
-  assert.ok(contrastRatio("#245c33", "#f0f2f5") >= 4.5);
-  assert.ok(contrastRatio("#005fcc", "#f0f2f5") >= 4.5);
+  assert.ok(contrastRatio("#0f172a", "#ffffff") >= 4.5);
+  assert.ok(contrastRatio("#475569", "#ffffff") >= 4.5);
+  assert.ok(contrastRatio("#4d7c0f", "#ffffff") >= 4.5);
+  assert.ok(contrastRatio("#5f6e83", "#f1f5f9") >= 4.5);
+  assert.ok(contrastRatio("#65a30d", "#ffffff") >= 3);
+  assert.ok(contrastRatio("#1d4ed8", "#f8fafc") >= 4.5);
   assert.ok(contrastRatio("#8a6500", "#ffffff") >= 4.5);
-  assert.ok(contrastRatio("#a33c00", "#ffffff") >= 4.5);
+  assert.ok(contrastRatio("#b91c1c", "#ffffff") >= 4.5);
 });
 
 test("Light converted Athletes surfaces own readable descendant colors", async () => {
   const light = await readFile(lightCss, "utf8");
 
-  assert.match(light, /\.athletes-hero h1[\s\S]*color:\s*#050505/);
-  assert.match(light, /\.athletes-hero p[\s\S]*color:\s*#65676b/);
-  assert.match(light, /\.athletes-back[\s\S]*color:\s*#245c33/);
-  assert.match(light, /\.athletes-calendar__weekdays span[\s\S]*color:\s*#65676b/);
-  assert.match(light, /\.athletes-calendar__day[\s\S]*color:\s*#262626/);
-  assert.match(light, /\.athletes-photo-board__heading p[\s\S]*color:\s*#65676b/);
-  assert.match(light, /\.athletes-direct-add__field > span[\s\S]*color:\s*#65676b/);
+  assert.match(light, /\.athletes-hero h1[\s\S]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(light, /\.athletes-hero p[\s\S]*color:\s*var\(--hooma-ui-text-meta\)/);
+  assert.match(light, /\.athletes-back[\s\S]*color:\s*var\(--hooma-ui-accent-text\)/);
+  assert.match(
+    light,
+    /\.athletes-calendar__weekdays span[\s\S]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
+  assert.match(light, /\.athletes-calendar__day[\s\S]*color:\s*var\(--hooma-ui-text-description\)/);
+  assert.match(
+    light,
+    /\.athletes-photo-board__heading p[\s\S]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
+  assert.match(
+    light,
+    /\.athletes-direct-add__field > span[\s\S]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
 });
 
 test("Light Calendar event counts use dark amber on white day cells", async () => {
@@ -106,14 +111,20 @@ test("Light retained dark athlete and lineup cards keep light foregrounds", asyn
 test("Light Whistle uses its real root and readable room controls", async () => {
   const light = await readFile(lightCss, "utf8");
 
-  assert.match(light, /\.hooma-whistle-board[\s\S]*background:\s*#ffffff;[\s\S]*color:\s*#262626/);
-  assert.match(light, /\.whistle-action__label[\s\S]*color:\s*#245c33/);
-  assert.match(light, /\.whistle-message__body[\s\S]*color:\s*#262626 !important/);
-  assert.match(light, /\.whistle-room-state[\s\S]*color:\s*#65676b/);
-  assert.match(light, /\.whistle-quota strong\s*\{[^}]*color:\s*#245c33/);
   assert.match(
     light,
-    /\.whistle-message__avatar\s*\{[^}]*background:\s*#eaf5ed;[^}]*color:\s*#245c33/,
+    /\.hooma-whistle-board[\s\S]*background:\s*var\(--hooma-ui-surface\);[\s\S]*color:\s*var\(--hooma-ui-text-description\)/,
+  );
+  assert.match(light, /\.whistle-action__label[\s\S]*color:\s*var\(--hooma-ui-accent-text\)/);
+  assert.match(
+    light,
+    /\.whistle-message__body[\s\S]*color:\s*var\(--hooma-ui-text-description\) !important/,
+  );
+  assert.match(light, /\.whistle-room-state[\s\S]*color:\s*var\(--hooma-ui-text-meta\)/);
+  assert.match(light, /\.whistle-quota strong\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/);
+  assert.match(
+    light,
+    /\.whistle-message__avatar\s*\{[^}]*background:\s*var\(--hooma-ui-surface-raised\);[^}]*color:\s*var\(--hooma-ui-accent-text\)/,
   );
   assert.ok(contrastRatio("#245c33", "#eaf5ed") >= 4.5);
 });
@@ -137,21 +148,36 @@ test("Light HOOMA Now Ride detail owns every white-surface descendant", async ()
   assert.match(light, /\.hooma-now-card\s*\{[^}]*--now-accent:\s*#705000/);
   assert.match(light, /\.hooma-now-card\[data-tone="green"\]\s*\{[^}]*--now-accent:\s*#15803d/);
   assert.match(light, /\.hooma-now-card\[data-tone="orange"\]\s*\{[^}]*--now-accent:\s*#a33c00/);
-  assert.match(light, /\.hooma-now-ride-detail__avatar\s*\{[^}]*background:\s*#f0f2f5/);
-  assert.match(light, /\.hooma-now-ride-detail__requester small\s*\{[^}]*color:\s*#65676b/);
   assert.match(
     light,
-    /\.hooma-now-ride-detail__facts > div\s*\{[^}]*border-color:\s*#e4e6eb;[^}]*background:\s*#f0f2f5/,
+    /\.hooma-now-ride-detail__avatar\s*\{[^}]*background:\s*var\(--hooma-ui-bg\)/,
   );
-  assert.match(light, /\.hooma-now-ride-detail__facts dt\s*\{[^}]*color:\s*#65676b/);
   assert.match(
     light,
-    /\.hooma-now-ride-detail__note\s*,[\s\S]*\.hooma-now-ride-detail__state\s*\{[^}]*color:\s*#65676b/,
+    /\.hooma-now-ride-detail__requester small\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
+  assert.match(
+    light,
+    /\.hooma-now-ride-detail__facts > div\s*\{[^}]*border-color:\s*var\(--hooma-ui-outline\);[^}]*background:\s*var\(--hooma-ui-bg\)/,
+  );
+  assert.match(
+    light,
+    /\.hooma-now-ride-detail__facts dt\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
+  assert.match(
+    light,
+    /\.hooma-now-ride-detail__note\s*,[\s\S]*\.hooma-now-ride-detail__state\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/,
   );
   assert.match(light, /\.hooma-now-ride-detail__state\.is-error\s*\{[^}]*color:\s*#b91c1c/);
   assert.match(light, /\.hooma-now-ride-detail__state\.is-success\s*\{[^}]*color:\s*#15803d/);
-  assert.match(light, /\.hooma-now-ride-detail__whistle label > span\s*\{[^}]*color:\s*#262626/);
-  assert.match(light, /\.hooma-now-ride-detail__whistle > small\s*\{[^}]*color:\s*#65676b/);
+  assert.match(
+    light,
+    /\.hooma-now-ride-detail__whistle label > span\s*\{[^}]*color:\s*var\(--hooma-ui-text-description\)/,
+  );
+  assert.match(
+    light,
+    /\.hooma-now-ride-detail__whistle > small\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
   assert.match(
     light,
     /\.hooma-now-ride-detail__whistle > small\.is-over\s*\{[^}]*color:\s*#b91c1c/,
@@ -165,12 +191,15 @@ test("Light HOOMA Now Ride detail owns every white-surface descendant", async ()
 test("Light Gamers forms, success state and back link use readable pairings", async () => {
   const light = await readFile(lightCss, "utf8");
 
-  assert.match(light, /\.gamers-page \.field span\s*\{[^}]*color:\s*#262626/);
+  assert.match(
+    light,
+    /\.gamers-page \.field span\s*\{[^}]*color:\s*var\(--hooma-ui-text-description\)/,
+  );
   assert.match(
     light,
     /\.gamers-page \.success-box\s*\{[^}]*background:\s*#dcfce7;[^}]*color:\s*#15803d/,
   );
-  assert.match(light, /\.gamer-back-link\s*\{[^}]*color:\s*#245c33/);
+  assert.match(light, /\.gamer-back-link\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/);
   assert.ok(contrastRatio("#15803d", "#dcfce7") >= 4.5);
   assert.ok(contrastRatio("#245c33", "#ffffff") >= 4.5);
 });
@@ -190,36 +219,48 @@ test("Light converted cards override Dark-only body copy", async () => {
     assert.ok(light.includes(selector), `missing Light descendant owner: ${selector}`);
   }
 
-  assert.match(light, /\.request-card__body > span[\s\S]*color:\s*#262626/);
-  assert.match(light, /\.request-detail p[\s\S]*color:\s*#262626/);
-  assert.match(light, /\.hooma-now-card__title[\s\S]*color:\s*#050505/);
-  assert.match(light, /\.hooma-member-identity strong[\s\S]*color:\s*#050505/);
-  assert.match(light, /\.pickup-match-card-top strong[\s\S]*color:\s*#050505/);
-  assert.match(light, /\.team-offer-request__message[\s\S]*color:\s*#262626/);
-  assert.match(light, /\.gamer-handle[\s\S]*color:\s*#050505/);
-});
-
-test("Light action labels use accessible HOOMA green pairings", async () => {
-  const light = await readFile(lightCss, "utf8");
-
-  assert.match(light, /\.hooma-form__submit[\s\S]*background:\s*#2f6f3e;[\s\S]*color:\s*#ffffff/);
   assert.match(
     light,
-    /\.profile-edit-form button[\s\S]*border-color:\s*#2f6f3e;[\s\S]*color:\s*#245c33/,
+    /\.request-card__body > span[\s\S]*color:\s*var\(--hooma-ui-text-description\)/,
   );
-  assert.ok(contrastRatio("#ffffff", "#2f6f3e") >= 4.5);
-  assert.ok(contrastRatio("#245c33", "#ffffff") >= 4.5);
+  assert.match(light, /\.request-detail p[\s\S]*color:\s*var\(--hooma-ui-text-description\)/);
+  assert.match(light, /\.hooma-now-card__title[\s\S]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(light, /\.hooma-member-identity strong[\s\S]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(light, /\.pickup-match-card-top strong[\s\S]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(
+    light,
+    /\.team-offer-request__message[\s\S]*color:\s*var\(--hooma-ui-text-description\)/,
+  );
+  assert.match(light, /\.gamer-handle[\s\S]*color:\s*var\(--hooma-ui-text\)/);
+});
+
+test("shared action labels use an outlined surface and a pressable lip", async () => {
+  const controls = await readFile(new URL("../apps/web/src/controls.css", import.meta.url), "utf8");
+  assert.match(controls, /background:\s*var\(--control-rest\)/);
+  assert.match(controls, /--control-rest:\s*var\(--hooma-ui-surface\)/);
+  assert.match(controls, /--control-ink:\s*var\(--hooma-ui-accent-text\)/);
+  assert.match(controls, /box-shadow:\s*0 3px 0 var\(--control-lip\)/);
+  assert.match(controls, /translate:\s*0 2px/);
 });
 
 test("Light converted secondary panels do not retain pale Dark-only foregrounds", async () => {
   const light = await readFile(lightCss, "utf8");
 
-  assert.match(light, /\.play-matchday-actions strong\s*\{[^}]*color:\s*#050505/);
-  assert.match(light, /\.play-matchday-actions span\s*\{[^}]*color:\s*#65676b/);
-  assert.match(light, /\.play-matchday-actions a::after\s*\{[^}]*color:\s*#245c33/);
-  assert.match(light, /\.request-create-context strong\s*\{[^}]*color:\s*#050505/);
-  assert.match(light, /\.request-create-context span\s*\{[^}]*color:\s*#65676b/);
-  assert.match(light, /\.gamers-home-tabs button\.active\s*\{[^}]*color:\s*#245c33/);
+  assert.match(light, /\.play-matchday-actions strong\s*\{[^}]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(light, /\.play-matchday-actions span\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/);
+  assert.match(
+    light,
+    /\.play-matchday-actions a::after\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/,
+  );
+  assert.match(light, /\.request-create-context strong\s*\{[^}]*color:\s*var\(--hooma-ui-text\)/);
+  assert.match(
+    light,
+    /\.request-create-context span\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\)/,
+  );
+  assert.match(
+    light,
+    /\.gamers-home-tabs button\.active\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/,
+  );
   assert.match(light, /\.gamer-whistle-error\s*\{[^}]*color:\s*#b91c1c/);
   assert.match(light, /\.place-owner-tools button\s*\{[^}]*color:\s*#b91c1c/);
 });
@@ -227,20 +268,20 @@ test("Light converted secondary panels do not retain pale Dark-only foregrounds"
 test("Light Pitch toolbar uses strong foreground colors", async () => {
   const light = await readFile(lightCss, "utf8");
 
-  assert.match(light, /\.pitch-back-link[\s\S]*color:\s*#245c33/);
-  assert.match(light, /\.pitch-owner-link[\s\S]*color:\s*#245c33/);
+  assert.match(light, /\.pitch-back-link[\s\S]*color:\s*var\(--hooma-ui-accent-text\)/);
+  assert.match(light, /\.pitch-owner-link[\s\S]*color:\s*var\(--hooma-ui-accent-text\)/);
 });
 
-test("Dark appearance remains owned by the unchanged root palette", async () => {
+test("Dark appearance is owned by the charcoal root palette", async () => {
   const css = await readFile(themeCss, "utf8");
   const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "";
 
-  assert.match(root, /--app-bg:\s*#070808/);
-  assert.match(root, /--app-bg-raised:\s*#121212/);
-  assert.match(root, /--app-surface:\s*#121212/);
-  assert.match(root, /--app-text:\s*#f4f1ea/);
+  assert.match(root, /--hooma-ui-bg:\s*#131314/);
+  assert.match(root, /--hooma-ui-surface-raised:\s*#282a2c/);
+  assert.match(root, /--hooma-ui-surface:\s*#1e1f20/);
+  assert.match(root, /--hooma-ui-text:\s*#e3e3e3/);
   assert.match(root, /--app-gold:\s*#e8c36a/);
-  assert.match(root, /--app-positive:\s*#a3e635/);
+  assert.match(root, /--hooma-ui-accent:\s*#a3e635/);
   assert.doesNotMatch(css, /:root\[data-appearance="dark"\]\s*\{/);
 });
 
@@ -305,8 +346,16 @@ test("Light Mode converts shell chrome and every major domain owner to light sur
   ]);
 
   assert.match(account, /--hooma-chrome-bg:\s*#070808/);
-  assert.match(light, /\.hooma-topbar[\s\S]*background:\s*#ffffff/);
-  assert.match(light, /\.hooma-bottom-nav[\s\S]*background:\s*rgba\(255, 255, 255, 0\.96\)/);
+  assert.match(light, /\.hooma-topbar[\s\S]*background:\s*var\(--hooma-ui-surface\)/);
+  const navigation = await readFile(
+    new URL("../packages/ui/src/navigation/bottom-nav.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(navigation, /\.hooma-bottom-nav\s*\{[^}]*background:\s*var\(--hooma-ui-surface\)/);
+  assert.match(
+    navigation,
+    /\.hooma-bottom-nav__item--active\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/,
+  );
 
   for (const selector of [
     ".play-page",
@@ -330,14 +379,26 @@ test("Light Mode converts shell chrome and every major domain owner to light sur
 test("Light Mode fixes the exact Play and HOOMA regressions", async () => {
   const css = await readFile(lightCss, "utf8");
 
-  assert.match(css, /\.play-page \.play-view-tabs[\s\S]*background:\s*#efefef/);
-  assert.match(css, /\.play-page \.play-view-tab\.is-active[\s\S]*background:\s*#2f6f3e/);
-  assert.match(css, /\.play-looking-options button[\s\S]*background:\s*#efefef/);
-  assert.match(css, /\.pickup-match-card-meta__going[\s\S]*color:\s*#65676b !important/);
+  assert.match(css, /\.play-page \.play-view-tabs[\s\S]*background:\s*var\(--hooma-ui-subtle\)/);
+  assert.match(
+    css,
+    /\.play-page \.play-view-tab\.is-active[\s\S]*background:\s*var\(--hooma-ui-surface\)/,
+  );
+  assert.match(css, /\.play-looking-options button[\s\S]*background:\s*var\(--hooma-ui-subtle\)/);
+  assert.match(
+    css,
+    /\.pickup-match-card-meta__going[\s\S]*color:\s*var\(--hooma-ui-text-meta\) !important/,
+  );
   assert.match(css, /\.play-event-card__ball[\s\S]*color:\s*#8a6500 !important/);
-  assert.match(css, /\.hooma-page[\s\S]*\.panel[\s\S]*background:\s*#ffffff/);
-  assert.match(css, /\.hooma-page[\s\S]*\.hooma-discovery-card[\s\S]*color:\s*#262626/);
-  assert.match(css, /\.hooma-page \.hooma-domain-card[\s\S]*background:\s*#ffffff/);
+  assert.match(css, /\.hooma-page[\s\S]*\.panel[\s\S]*background:\s*var\(--hooma-ui-surface\)/);
+  assert.match(
+    css,
+    /\.hooma-page[\s\S]*\.hooma-discovery-card[\s\S]*color:\s*var\(--hooma-ui-text-description\)/,
+  );
+  assert.match(
+    css,
+    /\.hooma-page \.hooma-domain-card[\s\S]*background:\s*var\(--hooma-ui-surface\)/,
+  );
 });
 
 test("Light preserves the premium dark Passport card and stats treatment", async () => {

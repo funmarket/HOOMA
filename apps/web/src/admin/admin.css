@@ -1,10 +1,10 @@
 .admin-control-room {
-  --admin-bg: #05070d;
-  --admin-panel: color-mix(in srgb, var(--app-surface) 86%, #060816 14%);
-  --admin-panel-strong: color-mix(in srgb, var(--app-surface) 72%, #090b1f 28%);
-  --admin-border: color-mix(in srgb, var(--app-line-strong) 72%, #7c3aed 28%);
-  --admin-border-soft: color-mix(in srgb, var(--app-line-strong) 86%, #38bdf8 14%);
-  --admin-glow: 0 18px 60px rgb(34 211 238 / 0.08), 0 0 0 1px rgb(255 255 255 / 0.03);
+  --admin-bg: var(--hooma-ui-bg);
+  --admin-panel: var(--hooma-ui-surface);
+  --admin-panel-strong: var(--hooma-ui-surface-raised);
+  --admin-border: var(--hooma-ui-outline);
+  --admin-border-soft: var(--hooma-ui-outline);
+  --admin-glow: var(--app-elevate);
   display: grid;
   gap: 14px;
   padding-bottom: max(104px, calc(72px + env(safe-area-inset-bottom)));
@@ -26,9 +26,7 @@
 }
 
 .admin-workbench {
-  background:
-    radial-gradient(circle at 20% 0%, rgb(124 58 237 / 0.18), transparent 32rem),
-    radial-gradient(circle at 85% 12%, rgb(34 211 238 / 0.1), transparent 26rem);
+  background: var(--admin-bg);
   min-width: 0;
   max-width: 100%;
   overflow-x: clip;
@@ -42,11 +40,7 @@
   max-width: 100%;
   border: 1px solid var(--admin-border-soft);
   border-radius: 18px;
-  background: linear-gradient(
-    145deg,
-    var(--admin-panel),
-    color-mix(in srgb, var(--admin-panel) 82%, #020617 18%)
-  );
+  background: var(--admin-panel);
   box-shadow: var(--admin-glow);
 }
 
@@ -101,8 +95,8 @@
   padding: 10px;
   border: 1px solid var(--admin-border);
   border-radius: 20px;
-  background: color-mix(in srgb, #05070d 86%, var(--app-surface) 14%);
-  box-shadow: 0 14px 42px rgb(0 0 0 / 0.35);
+  background: var(--admin-panel);
+  box-shadow: var(--app-elevate);
 }
 
 .admin-nav-item,
@@ -116,7 +110,7 @@
   border: 1px solid var(--admin-border-soft);
   border-radius: 999px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--admin-panel-strong) 88%, #111827 12%);
+  background: var(--admin-panel);
   color: var(--app-text);
   text-decoration: none;
   font-weight: 800;
@@ -419,8 +413,6 @@
 .admin-icon-button:focus-visible,
 .admin-manager-form button:focus-visible,
 .admin-filter-toolbar button:focus-visible,
-.admin-select-trigger:focus-visible,
-.admin-select-option:focus-visible,
 .admin-manager-form input:focus-visible,
 .admin-manager-form textarea:focus-visible,
 .admin-manager-form select:focus-visible,
@@ -473,9 +465,7 @@
 .admin-manager-form textarea,
 .admin-manager-form select,
 .admin-filter-toolbar input,
-.admin-manager-console input,
-.admin-select-trigger,
-.admin-select-option {
+.admin-manager-console input {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--admin-border-soft);
@@ -582,59 +572,6 @@
   padding-top: 12px;
 }
 
-.admin-select-field {
-  position: relative;
-  display: grid;
-  gap: 8px;
-}
-
-.admin-select-label {
-  font-weight: 900;
-}
-
-.admin-select-trigger {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.admin-select-trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.admin-select-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  max-height: 280px;
-  overflow: auto;
-  border: 1px solid var(--admin-border);
-  border-radius: 14px;
-  background: color-mix(in srgb, #090b14 92%, var(--app-surface) 8%);
-  color: var(--app-text);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 0.55);
-}
-
-.admin-select-option {
-  display: grid;
-  gap: 3px;
-  border: 0;
-  border-radius: 0;
-  padding: 12px 14px;
-  text-align: left;
-}
-
-.admin-select-option:hover,
-.admin-select-option[aria-selected="true"] {
-  background: color-mix(in srgb, var(--app-accent) 28%, var(--admin-panel-strong));
-}
-
-.admin-select-option small,
 .admin-attention-card small,
 .admin-section-map-card span,
 .admin-capability-grid small {

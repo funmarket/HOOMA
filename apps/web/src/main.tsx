@@ -21,6 +21,7 @@ import "./account/account.css";
 import "./profile/profile.css";
 import "./telegram/runtime.css";
 import "./light-mode.css";
+import "./controls.css";
 
 initializeWebAppearance();
 

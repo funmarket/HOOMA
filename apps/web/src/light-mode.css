@@ -1,42 +1,35 @@
-/*
- * Complete Light Mode authority.
- *
- * Dark Mode remains owned by the existing unscoped feature styles. Every rule
- * here is explicitly scoped to the resolved light theme and therefore cannot
- * alter the existing dark palette.
- */
-
+/* Compatibility styles for composite feature layouts in Light Mode. Shared controls use controls.css. */
 /* Application canvas, shared surfaces, controls and feedback. */
 :root[data-theme="light"] {
-  color: #262626;
-  background: #f0f2f5;
+  color: var(--hooma-ui-text-description);
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"] body {
-  color: #262626;
-  background: #f0f2f5;
+  color: var(--hooma-ui-text-description);
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"] :is(.panel, .state-card, .auth-card, .control-room) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] :is(input, select, textarea) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(input, textarea)::placeholder {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(input, select, textarea):focus-visible {
-  border-color: #0866ff;
-  outline-color: #0866ff;
+  border-color: var(--app-people-blue);
+  outline-color: var(--app-people-blue);
 }
 
 :root[data-theme="light"] .error {
@@ -44,11 +37,11 @@
 }
 
 :root[data-theme="light"] .auth-card a {
-  color: #2f6f3e;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .auth-card a:hover {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -61,32 +54,32 @@
     .chat-compose button,
     .panel > button
   ) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Web and Telegram chrome. */
 :root[data-theme="light"] {
-  --hooma-chrome-bg: #ffffff;
-  --hooma-chrome-surface: #f0f2f5;
-  --hooma-chrome-text: #050505;
-  --hooma-chrome-muted: #65676b;
-  --hooma-chrome-border: #dbdbdb;
+  --hooma-chrome-bg: var(--hooma-ui-surface);
+  --hooma-chrome-surface: var(--hooma-ui-bg);
+  --hooma-chrome-text: var(--hooma-ui-text);
+  --hooma-chrome-muted: var(--hooma-ui-text-meta);
+  --hooma-chrome-border: var(--hooma-ui-outline);
   --hooma-chrome-gold: #8a6500;
 }
 
 :root[data-theme="light"] .hooma-topbar {
-  border-bottom-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-bottom-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 :root[data-theme="light"] :is(.hooma-profile-trigger, .hooma-notification-trigger) {
-  border-color: #dbdbdb;
-  background: #f0f2f5;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-bg);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -94,13 +87,13 @@
     .hooma-media-field input::file-selector-button,
     .hooma-media-gallery input::file-selector-button
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.hooma-media-field__message, .hooma-media-gallery__message) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(.hooma-media-field__error, .hooma-media-gallery__error) {
@@ -114,9 +107,9 @@
 }
 
 :root[data-theme="light"] :is(.hooma-account-menu, .hooma-notification-popover) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
 }
 
@@ -127,7 +120,7 @@
     .hooma-account-menu__signout,
     .hooma-notification-popover header
   ) {
-  border-color: #e4e6eb;
+  border-color: var(--hooma-ui-outline);
 }
 
 :root[data-theme="light"]
@@ -138,40 +131,13 @@
     .hooma-notification-item[data-unread="true"],
     .hooma-notification-item:hover
   ) {
-  background: #e7f3ff;
+  background: var(--hooma-ui-surface-raised);
 }
 
 :root[data-theme="light"] .hooma-account-menu__row-icon {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #0866ff;
-}
-
-:root[data-theme="light"] .hooma-bottom-nav {
-  border: 1px solid #dbdbdb;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.06);
-}
-
-:root[data-theme="light"] .hooma-bottom-nav__item {
-  color: #65676b;
-}
-
-:root[data-theme="light"] .hooma-bottom-nav__item:not(:first-child)::before {
-  background: linear-gradient(180deg, transparent, #e4e6eb, transparent);
-}
-
-:root[data-theme="light"] .hooma-bottom-nav__item--active {
-  color: #005fcc;
-}
-
-:root[data-theme="light"] .hooma-bottom-nav__item--active .hooma-bottom-nav__icon-shell {
-  border-color: rgba(0, 95, 204, 0.22);
-  background: #e7f3ff;
-}
-
-:root[data-theme="light"] .hooma-bottom-nav__item--active::after {
-  background: #005fcc;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text-meta);
 }
 
 /* Shared media editors rendered from component style blocks. */
@@ -181,9 +147,9 @@
 
 :root[data-theme="light"]
   :is(.hooma-media-field, .hooma-media-gallery__item, .hooma-media-gallery__add) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
@@ -194,7 +160,7 @@
     .hooma-media-field__control-label,
     .hooma-media-gallery__control-label
   ) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -207,7 +173,7 @@
     .hooma-media-field__or,
     .hooma-media-gallery__or
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
@@ -217,37 +183,37 @@
     .hooma-media-button,
     .hooma-media-gallery__count
   ) {
-  border-color: #dbdbdb;
-  background: #f0f2f5;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-bg);
+  color: var(--hooma-ui-text);
 }
 
 /* Play, availability, events and formation. */
 :root[data-theme="light"] .play-page {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .play-page .play-view-tabs {
-  border-color: #dbdbdb;
-  background: #efefef;
-  box-shadow: inset 0 0 0 1px #ffffff;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  box-shadow: inset 0 0 0 1px var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"] .play-page .play-view-tab {
   border-color: transparent;
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .play-page .play-view-tab.is-active {
-  background: #2f6f3e;
-  color: #ffffff;
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 :root[data-theme="light"] :is(.page-banner__action--play, .play-page .play-hero-pro__action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -263,22 +229,22 @@
     .watch-event-detail,
     .formation-builder__panel
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .play-looking-options button {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .play-looking-options button[aria-pressed="true"] {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -288,9 +254,9 @@
     .play-player-publish,
     .play-player-card__action--invite
   ) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -303,19 +269,19 @@
     .formation-toolbar input,
     .formation-format-picker button
   ) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .play-sheet__choice.is-selected {
-  border-color: #0866ff;
-  background: #e7f3ff;
-  color: #0866ff;
+  border-color: var(--hooma-ui-accent);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .pickup-match-card-meta__going {
-  color: #65676b !important;
+  color: var(--hooma-ui-text-meta) !important;
 }
 
 :root[data-theme="light"] .pickup-match-card-meta__going strong {
@@ -328,62 +294,62 @@
 
 /* HOOMA Communities. */
 :root[data-theme="light"] :is(.hooma-page, .hooma-create-page, .hooma-detail-page) {
-  --hooma-panel: #ffffff;
-  --hooma-cream: #050505;
-  --hooma-muted: #65676b;
-  --hooma-line: #dbdbdb;
+  --hooma-panel: var(--hooma-ui-surface);
+  --hooma-cream: var(--hooma-ui-text);
+  --hooma-muted: var(--hooma-ui-text-meta);
+  --hooma-line: var(--hooma-ui-outline);
   --hooma-gold: #8a6500;
-  --hooma-lime: #2f6f3e;
+  --hooma-lime: var(--hooma-ui-accent-text);
   --hooma-page-positive: #15803d;
-  --hooma-page-people: #0866ff;
+  --hooma-page-people: var(--app-people-blue);
   --hooma-page-warning: #c2410c;
-  --hooma-page-text: #262626;
-  --hooma-page-text-strong: #050505;
-  --hooma-page-muted: #65676b;
+  --hooma-page-text: var(--hooma-ui-text-description);
+  --hooma-page-text-strong: var(--hooma-ui-text);
+  --hooma-page-muted: var(--hooma-ui-text-meta);
   --hooma-page-accent: #8a6500;
-  --hooma-page-surface: #ffffff;
-  --hooma-page-surface-raised: #efefef;
-  --hooma-page-border: #dbdbdb;
+  --hooma-page-surface: var(--hooma-ui-surface);
+  --hooma-page-surface-raised: var(--hooma-ui-subtle);
+  --hooma-page-border: var(--hooma-ui-outline);
   --hooma-page-border-strong: #ced0d4;
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.hooma-create-page, .hooma-detail-page)
   :is(.panel, .state-card, .member-gate) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] :is(.hooma-create-page, .hooma-detail-page) :is(h1, h2, h3, strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.hooma-create-page, .hooma-detail-page) :is(p, .muted, small) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
   :is(.hooma-create-page, .hooma-detail-page)
   :is(.button:not(.secondary), .hooma-create-action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] :is(.hooma-create-page, .hooma-detail-page) .button.secondary {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .hooma-page
   :is(.panel, .state-card, .member-gate, .hooma-discovery-card) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -391,75 +357,75 @@
   .hooma-page
   :is(.panel, .state-card, .member-gate, .hooma-discovery-card)
   :is(h1, h2, h3, strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
   .hooma-page
   :is(.panel, .state-card, .member-gate, .hooma-discovery-card)
   :is(p, .muted, small, span) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-community-row {
-  border-color: #e4e6eb;
+  border-color: var(--hooma-ui-outline);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-community-row div span {
-  color: #0866ff;
+  color: var(--app-people-blue);
 }
 
 :root[data-theme="light"] .hooma-page .muted {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-role-chip {
   border-color: rgba(8, 102, 255, 0.25);
   background: #e7f3ff;
-  color: #0866ff;
+  color: var(--app-people-blue);
 }
 
 :root[data-theme="light"] :is(.hooma-page .button, .hooma-page .hooma-create-action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-domain-card {
-  border-color: #dbdbdb;
-  background: #ffffff;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-domain-links {
-  --hooma-domain-surface: #ffffff;
-  --hooma-domain-surface-raised: #ffffff;
-  --hooma-domain-border: #dbdbdb;
+  --hooma-domain-surface: var(--hooma-ui-surface);
+  --hooma-domain-surface-raised: var(--hooma-ui-surface);
+  --hooma-domain-border: var(--hooma-ui-outline);
   --hooma-domain-border-strong: #ced0d4;
   --hooma-domain-title: #8a6500;
-  --hooma-domain-text: #262626;
-  --hooma-domain-muted: #65676b;
-  --hooma-domain-lime: #2f6f3e;
+  --hooma-domain-text: var(--hooma-ui-text-description);
+  --hooma-domain-muted: var(--hooma-ui-text-meta);
+  --hooma-domain-lime: var(--hooma-ui-accent-text);
   --hooma-domain-orange: #c2410c;
-  background: #ffffff;
+  background: var(--hooma-ui-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .hooma-page .hooma-domain-card::before,
 :root[data-theme="light"] .hooma-page .hooma-domain-card:first-of-type::before {
-  background: #2f6f3e;
+  background: var(--hooma-ui-accent-text);
 }
 
 /* Athletes and Teams. */
 :root[data-theme="light"] .athletes-page {
-  --athletes-surface: #ffffff;
-  --athletes-surface-raised: #efefef;
-  --athletes-border: #dbdbdb;
+  --athletes-surface: var(--hooma-ui-surface);
+  --athletes-surface-raised: var(--hooma-ui-subtle);
+  --athletes-border: var(--hooma-ui-outline);
   --athletes-border-strong: #ced0d4;
   --athletes-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   --athletes-motif: none;
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
@@ -472,9 +438,9 @@
     .athletes-photo-card,
     .athletes-member-card
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -484,16 +450,16 @@
 :root[data-theme="light"] .athletes-page .athletes-field input,
 :root[data-theme="light"] .athletes-page .athletes-field textarea,
 :root[data-theme="light"] .athletes-inline-form input {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.athletes-sport-chips button.is-active, .athletes-view-tab.is-active) {
-  border-color: #2f6f3e;
-  background: #eaf5ed;
-  color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -503,7 +469,7 @@
     .athletes-member-row strong,
     .athletes-requests__heading h2
   ) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -518,17 +484,17 @@
     .athletes-role,
     .athletes-member-role
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .athletes-page .athletes-action--primary {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .athletes-page .athletes-action__icon {
-  color: #ffffff;
+  color: var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"] .athletes-page :is(.eyebrow, .athletes-sport) {
@@ -540,110 +506,110 @@
 }
 
 :root[data-theme="light"] :is(.athletes-page .athletes-action--secondary, .athletes-mini-action) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.athletes-page .athletes-field input, .athletes-page .athletes-field textarea)::placeholder,
 :root[data-theme="light"] .athletes-inline-form input::placeholder {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .teams-page {
-  --teams-cream: #050505;
-  --teams-muted: #65676b;
-  --teams-line: #dbdbdb;
-  --teams-panel: #ffffff;
+  --teams-cream: var(--hooma-ui-text);
+  --teams-muted: var(--hooma-ui-text-meta);
+  --teams-line: var(--hooma-ui-outline);
+  --teams-panel: var(--hooma-ui-surface);
   --teams-gold: #8a6500;
-  --teams-lime: #2f6f3e;
-  color: #262626;
+  --teams-lime: var(--hooma-ui-accent-text);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .teams-page
   :is(.panel, .team-card, .team-section, .team-form, .team-offer-card, .coach-control-room) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .teams-page .button:not(.secondary) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .teams-page .button.secondary {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .teams-page .team-discovery-meta {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
   :is(.teams-page .field span, .team-card p, .team-section p, .team-discovery-card-pro p) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
   :is(.teams-page input, .teams-page select, .teams-tab, .teams-filter-chip) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] :is(.teams-tab.active, .teams-filter-chip.active) {
-  border-color: #2f6f3e;
-  background: #eaf5ed;
-  color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .control-room {
-  --coach-action: #2f6f3e;
-  --coach-action-hover: #245c33;
-  --coach-ink: #ffffff;
-  --coach-panel: #ffffff;
-  --coach-panel-raised: #f0f2f5;
-  --coach-line: #dbdbdb;
-  --coach-cream: #050505;
-  --coach-muted: #65676b;
+  --coach-action: var(--hooma-ui-accent-text);
+  --coach-action-hover: var(--hooma-ui-accent-text);
+  --coach-ink: var(--hooma-ui-surface);
+  --coach-panel: var(--hooma-ui-surface);
+  --coach-panel-raised: var(--hooma-ui-bg);
+  --coach-line: var(--hooma-ui-outline);
+  --coach-cream: var(--hooma-ui-text);
+  --coach-muted: var(--hooma-ui-text-meta);
 }
 
 /* Gamers. */
 :root[data-theme="light"] .gamers-page {
-  --gamers-bg: #f0f2f5;
-  --gamers-panel: #ffffff;
-  --gamers-panel-strong: #efefef;
-  --gamers-line: #dbdbdb;
-  --gamers-line-soft: #e4e6eb;
-  --gamers-text: #050505;
-  --gamers-muted: #65676b;
-  --gamers-lime: #2f6f3e;
-  --gamers-lime-soft: #eaf5ed;
-  --gamers-cyan: #0866ff;
+  --gamers-bg: var(--hooma-ui-bg);
+  --gamers-panel: var(--hooma-ui-surface);
+  --gamers-panel-strong: var(--hooma-ui-subtle);
+  --gamers-line: var(--hooma-ui-outline);
+  --gamers-line-soft: var(--hooma-ui-outline);
+  --gamers-text: var(--hooma-ui-text);
+  --gamers-muted: var(--hooma-ui-text-meta);
+  --gamers-lime: var(--hooma-ui-accent-text);
+  --gamers-lime-soft: var(--hooma-ui-surface-raised);
+  --gamers-cyan: var(--app-people-blue);
   --gamers-violet: #6d28d9;
   --gamers-danger: #dc2626;
-  color: #262626;
-  background: #f0f2f5;
+  color: var(--hooma-ui-text-description);
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"]
   .gamers-page
   :is(.gamers-panel, .gamer-card, .gamers-home-card, .ea-fc-match-bridge, .gamer-match-card) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .gamers-page .gamers-home-tabs button {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .gamers-page .error-box {
@@ -654,198 +620,198 @@
 
 /* Watch and ticket surfaces. */
 :root[data-theme="light"] .watch-page {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .watch-page
   :is(.panel, .watch-card, .watch-section, .watch-event-card, .cultural-menu, .cultural-card) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .watch-page .watch-empty-state p {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .cultural-menu {
   --watch-menu-gold: #8a6500;
-  --watch-menu-green: #2f6f3e;
-  --watch-menu-cream: #050505;
+  --watch-menu-green: var(--hooma-ui-accent-text);
+  --watch-menu-cream: var(--hooma-ui-text);
 }
 
 /* Ride. */
 :root[data-theme="light"] .ride-page {
-  --ride-bg: #f0f2f5;
-  --ride-surface: #ffffff;
-  --ride-text: #262626;
-  --ride-text-strong: #050505;
-  --ride-text-muted: #65676b;
+  --ride-bg: var(--hooma-ui-bg);
+  --ride-surface: var(--hooma-ui-surface);
+  --ride-text: var(--hooma-ui-text-description);
+  --ride-text-strong: var(--hooma-ui-text);
+  --ride-text-muted: var(--hooma-ui-text-meta);
   --ride-gold: #8a6500;
   --ride-gold-dim: #6f5200;
-  --ride-lime: #2f6f3e;
+  --ride-lime: var(--hooma-ui-accent-text);
   --ride-sky-silver: #005fcc;
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .ride-page
   :is(.ride-card, .ride-panel, .ride-form, .ride-summary, .ride-offer-card, .ride-request-card) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] .ride-page :is(.ride-button--primary, .ride-page-banner-action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Pitch and location forms. Intentionally green pitch diagrams retain field color. */
 :root[data-theme="light"] .pitch-page,
 :root[data-theme="light"] .pitch-detail-page,
 :root[data-theme="light"] .game-location {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .pitch-page .pitch-directory-heading strong {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.pitch-back-link, .pitch-owner-link) {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .pitch-owner-link--toolbar {
-  border-color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
   :is(.pitch-page, .pitch-detail-page, .game-location)
   :is(.panel, .pitch-card, .pitch-detail-card, .pitch-form, .game-location__panel) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"]
   :is(.pitch-page, .pitch-detail-page, .game-location)
   :is(input, select, textarea, button:not(.primary)) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 /* Places. */
 :root[data-theme="light"] :is(.place-page, .place-detail-page) {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.place-page, .place-detail-page)
   :is(.panel, .place-card, .place-detail-card, .place-source-tabs) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] :is(.place-primary-link, .place-detail-actions a) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Requests / Help. */
 :root[data-theme="light"] .requests-page {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .requests-page
   :is(.panel, .help-card, .request-card, .request-detail-card, .help-form, .help-response) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"]
   .requests-page
   :is(input, select, textarea, .help-filter, .help-action:not(.help-action--primary)) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .requests-page .help-action--primary {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Gear Up. */
 :root[data-theme="light"] .gear-up-page {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   .gear-up-page
   :is(.panel, .gear-up-card, .gear-up-product-card, .gear-up-shop-card, .gear-up-form) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 /* Profile and Passport. */
 :root[data-theme="light"] :is(.public-profile-page, .profile-page) {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] :is(.public-profile-team-list a, .public-profile-contact, .profile-form) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .public-profile-bio {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 /* Whistle and discovery. */
 :root[data-theme="light"]
   :is(.whistle-board, .whistle-composer, .whistle-card, .hooma-now-card, .hooma-now-panel) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"] :is(.whistle-input-row input, .whistle-card textarea) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 /* Admin Control Room. */
 :root[data-theme="light"] .admin-control-room {
-  --admin-bg: #f0f2f5;
-  --admin-panel: #ffffff;
-  --admin-panel-strong: #efefef;
-  --admin-border: #dbdbdb;
-  --admin-border-soft: #e4e6eb;
+  --admin-bg: var(--hooma-ui-bg);
+  --admin-panel: var(--hooma-ui-surface);
+  --admin-panel-strong: var(--hooma-ui-subtle);
+  --admin-border: var(--hooma-ui-outline);
+  --admin-border-soft: var(--hooma-ui-outline);
   --admin-glow: 0 1px 2px rgba(0, 0, 0, 0.06);
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .admin-workbench {
-  background: #f0f2f5;
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"]
@@ -856,44 +822,41 @@
     .admin-data-panel,
     .admin-command-bar,
     .admin-table-row,
-    .admin-select-menu,
     .page-banner-manager
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-:root[data-theme="light"]
-  .admin-control-room
-  :is(input, select, textarea, .admin-select-trigger, .admin-ghost-action) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+:root[data-theme="light"] .admin-control-room :is(input, select, textarea, .admin-ghost-action) {
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .admin-control-room .admin-primary-action {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Entity lifecycle, membership and forms. */
 :root[data-theme="light"]
   :is(.entity-lifecycle, .hooma-membership, .hooma-form, .member-gate, .community-membership) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
 :root[data-theme="light"]
   :is(.entity-lifecycle, .hooma-membership, .hooma-form, .community-membership)
   :is(input, select, textarea, button:not(.primary)) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text);
 }
 
 /* Complete surface conversion: feature-owned controls and cards that still
@@ -933,9 +896,9 @@
     .page-banner-placement,
     .entity-danger-zone
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -948,7 +911,7 @@
     .ride-feature-card:hover,
     .ride-gateway-card:hover
   ) {
-  border-color: #0866ff;
+  border-color: var(--app-people-blue);
   background: #f7faff;
 }
 
@@ -965,9 +928,9 @@
     .formation-team--game,
     .formation-bench
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: none;
 }
 :root[data-theme="light"]
@@ -977,29 +940,29 @@
     .formation-slot--game > select,
     .formation-slot select
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
   box-shadow: none;
 }
 
 :root[data-theme="light"] :is(.play-event-primary-action, .pitch-add-action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
   box-shadow: none;
 }
 
 /* Pitch tickets and forms use paper-like light surfaces. */
 :root[data-theme="light"] .pitch-ticket__stub {
-  border-color: #dbdbdb;
-  background: #efefef;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
 }
 
 :root[data-theme="light"] :is(.pitch-source-tab, .pitch-source-tab small) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
@@ -1008,23 +971,23 @@
     .pitch-form-page .hooma-field select,
     .pitch-form-page .hooma-field textarea
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
   :is(.pitch-form-page .hooma-form__submit, .pitch-form-page .hooma-form__secondary-action) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
   :is(.pitch-action--primary, .pitch-detail-action--primary, .pitch-detail-action--secondary) {
-  border-color: #0866ff;
-  background: #ffffff;
-  color: #0866ff;
+  border-color: var(--app-people-blue);
+  background: var(--hooma-ui-surface);
+  color: var(--app-people-blue);
 }
 
 /* Requests: neutral navigation and controls, with clear state accents. */
@@ -1040,9 +1003,9 @@
     .request-form textarea,
     .request-response-panel textarea
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
@@ -1051,9 +1014,9 @@
     .request-root-switch button[aria-pressed="true"],
     .request-create-root-switch button[aria-pressed="true"]
   ) {
-  border-color: #0866ff;
-  background: #e7f3ff;
-  color: #0866ff;
+  border-color: var(--hooma-ui-accent);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -1072,69 +1035,69 @@
     .hooma-privacy-choice label,
     .hooma-member-add input
   ) {
-  border-color: #dbdbdb;
-  background-color: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background-color: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
   box-shadow: none;
 }
 
 :root[data-theme="light"] .hooma-visibility-indicator {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 :root[data-theme="light"] .hooma-visibility-chip {
   border-color: rgba(8, 102, 255, 0.24);
   background: #e7f3ff;
-  color: #0866ff;
+  color: var(--app-people-blue);
 }
 
 /* Whistle discussion surfaces. */
 :root[data-theme="light"] .whistle-action.whistle-action {
   border-color: rgba(8, 102, 255, 0.3);
   background: #e7f3ff;
-  color: #0866ff;
+  color: var(--app-people-blue);
   box-shadow: none;
 }
 
 :root[data-theme="light"]
   :is(.whistle-action.whistle-action:hover, .whistle-action.whistle-action:focus-visible) {
-  border-color: #0866ff;
+  border-color: var(--app-people-blue);
   background: #dbeafe;
   box-shadow: 0 0 0 3px rgba(8, 102, 255, 0.1);
 }
 
 :root[data-theme="light"] :is(.whistle-room__older, .whistle-room__latest) {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text-description);
   box-shadow: none;
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__whistle input {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 /* Teams lineup and team-owned controls. */
 :root[data-theme="light"] .team-lineup-header {
-  border-color: #dbdbdb;
-  background: #ffffff;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"] .team-lineup-manager .format-chip.active {
-  border-color: #0866ff;
+  border-color: var(--app-people-blue);
   background: #e7f3ff;
-  color: #0866ff;
+  color: var(--app-people-blue);
 }
 
 :root[data-theme="light"] .team-discovery-actions a {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
@@ -1142,15 +1105,15 @@
     .play-player-card__action--button:not(:disabled):hover,
     .play-player-card__action--button:not(:disabled):focus-visible
   ) {
-  border-color: #0866ff;
+  border-color: var(--app-people-blue);
   background: #e7f3ff;
-  color: #0866ff;
+  color: var(--app-people-blue);
 }
 
 /* Gamer surfaces retain their angular identity through shape and violet/cyan
  * details, without retaining black panels in Light Mode. */
 :root[data-theme="light"] .gamer-challenger-card::before {
-  border-color: #e4e6eb;
+  border-color: var(--hooma-ui-outline);
   background: #f7faff;
 }
 
@@ -1174,21 +1137,21 @@
 /* Watch uses white ticket stock. */
 :root[data-theme="light"] .watch-kind-tabs {
   --watch-menu-gold: #8a6500;
-  --watch-menu-green: #2f6f3e;
-  --watch-menu-cream: #050505;
-  border-color: #dbdbdb;
-  background: #efefef;
-  box-shadow: inset 0 0 0 1px #ffffff;
+  --watch-menu-green: var(--hooma-ui-accent-text);
+  --watch-menu-cream: var(--hooma-ui-text);
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  box-shadow: inset 0 0 0 1px var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"] .watch-kind-tab {
   background: transparent;
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(.watch-kind-tab.is-active, .watch-kind-tab[aria-pressed="true"]) {
-  background: #2f6f3e;
-  color: #ffffff;
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .watch-cultural-card__category {
@@ -1204,7 +1167,7 @@
 }
 
 :root[data-theme="light"] :is(.watch-ticket__stub::before, .watch-ticket__stub::after) {
-  background: #f0f2f5;
+  background: var(--hooma-ui-bg);
 }
 
 /* Profile editing and account-owned status surfaces. */
@@ -1218,9 +1181,9 @@
     .profile-gamer-note,
     .profile-inline-state
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 /* Admin surfaces that blend black into the dark palette need explicit white
@@ -1247,9 +1210,9 @@
     .admin-capability-row,
     .admin-table-header
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
   box-shadow: none;
 }
 
@@ -1259,62 +1222,62 @@
     .page-banner-editor select,
     .page-banner-delete-form textarea
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 /* Team detail uses a separate page root from the Teams directory. */
 :root[data-theme="light"] .team-profile-page {
-  --teams-cream: #050505;
-  --teams-muted: #65676b;
-  --teams-line: #dbdbdb;
-  --teams-panel: #ffffff;
+  --teams-cream: var(--hooma-ui-text);
+  --teams-muted: var(--hooma-ui-text-meta);
+  --teams-line: var(--hooma-ui-outline);
+  --teams-panel: var(--hooma-ui-surface);
   --teams-gold: #8a6500;
-  --teams-lime: #2f6f3e;
-  color: #262626;
+  --teams-lime: var(--hooma-ui-accent-text);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .team-profile-page :is(.panel, .state-card) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .team-profile-page :is(.panel, .state-card) :is(h1, h2, h3, strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .team-profile-page :is(.panel, .state-card) :is(p, .muted, small) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .team-profile-page :is(.muted, .team-player-identity small) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .team-profile-page .button:not(.secondary) {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .team-profile-page .button.secondary {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .team-profile-page .chip {
-  border-color: #dbdbdb;
-  background: #efefef;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-subtle);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .team-profile-page .chip.selected {
-  border-color: #2f6f3e;
-  background: #eaf5ed;
-  color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .team-profile-page .chip.gold {
@@ -1334,49 +1297,49 @@
  * background-image style. Style empty and media-backed states without adding
  * component state or markup. */
 :root[data-theme="light"] :is(.hooma-create-preview, .hooma-hq-hero):not([style]) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #050505;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
   :is(.hooma-create-preview, .hooma-hq-hero):not([style])
   :is(h1, h2, h3, strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.hooma-create-preview, .hooma-hq-hero):not([style]) p,
 :root[data-theme="light"] .hooma-create-form .field > span {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(.hooma-create-preview, .hooma-hq-hero)[style] {
-  color: #ffffff;
+  color: var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"]
   :is(.hooma-create-preview, .hooma-hq-hero)[style]
   :is(h1, h2, h3, strong, p) {
-  color: #ffffff;
+  color: var(--hooma-ui-surface);
 }
 
 /* HOOMA NOW follows the same white-surface Light presentation as the rest of
  * the application instead of retaining Dark-only foreground colors. */
 :root[data-theme="light"] .hooma-now {
-  border-color: #dbdbdb;
-  background: #ffffff;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
 }
 
 :root[data-theme="light"] .hooma-now__eyebrow {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .hooma-now__title {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.hooma-now__intro, p.hooma-now__state, .hooma-now__state--error p) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-now__live {
@@ -1387,18 +1350,18 @@
 
 :root[data-theme="light"] .hooma-now__state {
   border-color: #ced0d4;
-  background: #ffffff;
-  color: #262626;
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] p.hooma-now__state {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .hooma-now__state--error button {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .hooma-now__refresh-warning {
@@ -1407,7 +1370,7 @@
 
 /* Keep each appearance choice visibly bounded on the white Settings surface. */
 :root[data-theme="light"] .hooma-settings-option {
-  border-color: #8a8d91;
+  border-color: var(--hooma-ui-text-placeholder);
 }
 
 /* Navigation icons inherit each Light action's readable active/inactive color. */
@@ -1416,7 +1379,7 @@
 }
 
 :root[data-theme="light"] .requests-page svg {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(.help-tab.is-active, .help-action--primary) svg {
@@ -1433,7 +1396,7 @@
   :is(.hooma-page, .hooma-create-page, .hooma-detail-page)
   .button:disabled {
   border-color: #ced0d4;
-  background: #e4e6eb;
+  background: var(--hooma-ui-outline);
   color: #4b4f56;
 }
 
@@ -1444,27 +1407,27 @@
 /* Athletes calendar, management and Photo Board use white application cards. */
 :root[data-theme="light"]
   :is(.athletes-hero h1, .athletes-hero--create h1, .athletes-hero--detail h1) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] :is(.athletes-hero p, .athletes-hero__meta) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .athletes-back {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
   :is(.athletes-calendar__month-nav button, .athletes-calendar__grid button) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .athletes-calendar__day,
 :root[data-theme="light"] .athletes-calendar__grid button span {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .athletes-calendar__grid button small {
@@ -1485,7 +1448,7 @@
     .athletes-photo-board__empty,
     .athletes-direct-add__field > span
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
@@ -1496,26 +1459,26 @@
     .athletes-calendar__rsvp-button,
     .athletes-direct-add summary
   ) {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.athletes-calendar__rsvp-button.is-selected, .athletes-calendar__grid button.is-selected) {
-  border-color: #2f6f3e;
-  background: #eaf5ed;
-  color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
   box-shadow: none;
 }
 
 :root[data-theme="light"] .athletes-photo-board__empty strong,
 :root[data-theme="light"] .athletes-direct-add summary {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .athletes-page .athletes-direct-add__form input::placeholder {
-  color: #8a8d91;
+  color: var(--hooma-ui-text-placeholder);
 }
 
 /* Active Athlete rows intentionally retain a dark identity-card treatment. */
@@ -1534,13 +1497,13 @@
 
 /* Whistle is ordinary application chrome in Light Mode, not retained media. */
 :root[data-theme="light"] .hooma-whistle-board {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .hooma-whistle-board :is(.whistle-heading h2, .whistle-rule) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -1550,57 +1513,57 @@
     .whistle-room-state,
     .whistle-empty
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .whistle-action.whistle-action {
   border-color: rgba(47, 111, 62, 0.28);
-  background: #eaf5ed;
-  color: #245c33;
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
   box-shadow: none;
 }
 
 :root[data-theme="light"] .whistle-action__label {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] :is(.whistle-action__signal, .whistle-action__trailing, .whistle-quota) {
   border-color: rgba(47, 111, 62, 0.24);
-  background: #ffffff;
-  color: #245c33;
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .whistle-quota strong {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
   :is(.whistle-message__meta strong, .whistle-message__author, .whistle-empty strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .whistle-message__body {
-  color: #262626 !important;
+  color: var(--hooma-ui-text-description) !important;
 }
 
 :root[data-theme="light"]
   :is(.whistle-message__meta time, .whistle-composer small, .whistle-room-state) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .whistle-message {
-  border-color: #e4e6eb;
+  border-color: var(--hooma-ui-outline);
 }
 
 :root[data-theme="light"] .whistle-message__avatar {
   border-color: rgba(47, 111, 62, 0.28);
-  background: #eaf5ed;
-  color: #245c33;
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Home discovery and community member rows. */
 :root[data-theme="light"] :is(.hooma-now-card__title, .hooma-now-ride-detail__requester strong) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -1612,19 +1575,19 @@
     .hooma-now-ride-detail__facts dd,
     .hooma-now-ride-detail__whistle label
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-member-row {
-  border-color: #e4e6eb;
+  border-color: var(--hooma-ui-outline);
 }
 
 :root[data-theme="light"] .hooma-member-identity strong {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .hooma-member-identity small {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] :is(.hooma-page, .hooma-detail-page) .hooma-member-avatar {
@@ -1642,9 +1605,9 @@
 }
 
 :root[data-theme="light"] .hooma-member-controls button {
-  border-color: #dbdbdb;
-  background: #ffffff;
-  color: #262626;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .hooma-member-controls button.danger {
@@ -1665,25 +1628,25 @@
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__avatar {
-  background: #f0f2f5;
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__requester small {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__facts > div {
-  border-color: #e4e6eb;
-  background: #f0f2f5;
+  border-color: var(--hooma-ui-outline);
+  background: var(--hooma-ui-bg);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__facts dt {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__note,
 :root[data-theme="light"] .hooma-now-ride-detail__state {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__state.is-error {
@@ -1695,11 +1658,11 @@
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__whistle label > span {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__whistle > small {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .hooma-now-ride-detail__whistle > small.is-over {
@@ -1717,7 +1680,7 @@
     .formation-bench__header strong,
     .formation-bench-player
   ) {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"]
@@ -1729,19 +1692,19 @@
     .formation-bench__header span,
     .formation-bench__hint
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .play-matchday-actions strong {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .play-matchday-actions span {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .play-matchday-actions a::after {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 /* Requests keeps #f7f7f7 in Dark Mode; white Light cards need dark copy. */
@@ -1749,26 +1712,26 @@
 :root[data-theme="light"] .request-detail p,
 :root[data-theme="light"] .request-response p,
 :root[data-theme="light"] .request-detail__facts dd {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .request-create-context strong {
-  color: #050505;
+  color: var(--hooma-ui-text);
 }
 
 :root[data-theme="light"] .request-create-context span {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 /* Teams cards are white; stadium artwork and its nameplates stay dark. */
 :root[data-theme="light"]
   :is(.team-discovery-motto, .team-discovery-meta, .team-offer-request__message) {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"]
   :is(.team-discovery-badge, .team-game-card > strong, .team-offer-request__team span) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"]
@@ -1793,15 +1756,15 @@
 
 /* Gamer application panels become white while portrait/media panels stay dark. */
 :root[data-theme="light"] .gamer-hub-tab.active {
-  background: #eaf5ed;
-  color: #245c33;
-  box-shadow: inset 0 -2px #2f6f3e;
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
+  box-shadow: inset 0 -2px var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .gamers-home-tabs button.active {
-  background: #eaf5ed;
-  color: #245c33;
-  box-shadow: inset 0 -2px #2f6f3e;
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
+  box-shadow: inset 0 -2px var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
@@ -1812,7 +1775,7 @@
     .gamer-whistle-panel-heading strong,
     .gamer-match-versus strong
   ) {
-  color: #050505;
+  color: var(--hooma-ui-text);
   text-shadow: none;
 }
 
@@ -1826,7 +1789,7 @@
     .gamer-match-note,
     .gamer-match-versus b
   ) {
-  color: #65676b;
+  color: var(--hooma-ui-text-meta);
 }
 
 :root[data-theme="light"] .gamer-card-portrait-panel :is(.gamer-open-badge, .gamer-closed-badge) {
@@ -1840,7 +1803,7 @@
 }
 
 :root[data-theme="light"] .gamers-page .field span {
-  color: #262626;
+  color: var(--hooma-ui-text-description);
 }
 
 :root[data-theme="light"] .gamers-page .success-box {
@@ -1850,11 +1813,11 @@
 }
 
 :root[data-theme="light"] .gamer-back-link {
-  color: #245c33;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .gamer-back-link:hover {
-  color: #2f6f3e;
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"] .place-owner-tools button {
@@ -1865,15 +1828,15 @@
 
 /* Shared forms and Profile actions use readable HOOMA green pairings. */
 :root[data-theme="light"] .hooma-form__submit {
-  border-color: #2f6f3e;
-  background: #2f6f3e;
-  color: #ffffff;
+  border-color: var(--hooma-ui-accent-text);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]
   :is(.profile-edit-form button, .public-profile-contact button, .profile-gamer-note a) {
-  border-color: #2f6f3e;
-  color: #245c33;
+  border-color: var(--hooma-ui-accent-text);
+  color: var(--hooma-ui-accent-text);
 }
 
 :root[data-theme="light"]

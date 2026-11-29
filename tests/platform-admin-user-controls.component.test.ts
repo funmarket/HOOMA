@@ -113,9 +113,14 @@ test("admin listbox avoids native select contrast and exposes readable options",
     );
 
     assert.equal(view.container.querySelector("select"), null);
-    fireEvent.click(view.getByRole("button", { name: /Select a HOOMA/ }));
+    const picker = view.getByRole("combobox", { name: "Select a HOOMA to manage" });
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
     assert.ok(view.getByRole("option", { name: /Readable HOOMA/ }));
-    assert.ok(view.container.querySelector(".admin-select-menu"));
+    assert.ok(view.getByRole("listbox", { name: "Select a HOOMA to manage" }));
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    assert.equal(picker.textContent, "Readable HOOMA");
+    assert.equal(picker.getAttribute("aria-expanded"), "false");
   } finally {
     cleanup();
     dom.window.close();
@@ -190,7 +195,10 @@ test("admin user controls use controlled reason UI and refresh sanction status",
     fireEvent.click(view.getByRole("button", { name: "View user security" }));
     await waitFor(() => assert.ok(view.getByText("2 yellow cards")));
     assert.equal(view.container.querySelector("select"), null);
-    assert.ok(view.getByRole("button", { name: /Warn \/ yellow card/ }));
+    assert.match(
+      view.getByRole("combobox", { name: "Action" }).textContent ?? "",
+      /Warn \/ yellow card/,
+    );
     fireEvent.change(view.getByLabelText("Reason"), { target: { value: "abuse warning" } });
     fireEvent.click(view.getByRole("button", { name: "Apply user control" }));
     await waitFor(() => assert.ok(view.getByText("User control saved and audited.")));

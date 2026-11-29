@@ -24,6 +24,8 @@ export type {
 } from "./overlay/anchored-popover.js";
 export { HoomaBottomNav, PRIMARY_NAV_ITEMS } from "./navigation/HoomaBottomNav.js";
 export type { HoomaBottomNavProps } from "./navigation/HoomaBottomNav.js";
+export { HoomaSelect } from "./controls/HoomaSelect.js";
+export type { HoomaSelectOption } from "./controls/HoomaSelect.js";
 export { AppearanceSettings } from "./settings/AppearanceSettings.js";
 export type { AppearanceMode } from "./settings/AppearanceSettings.js";
 export { HomeGatewayCard } from "./home/HomeGatewayCard.js";
@@ -50,7 +52,7 @@ export type {
 
 const HOME_GATEWAY_TYPOGRAPHY = `
 .home-gateway-title {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   line-height: .94;
   letter-spacing: -.045em;
 }

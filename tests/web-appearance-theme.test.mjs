@@ -83,8 +83,8 @@ test("Settings exposes only System, dark, and light web appearances", async () =
   const values = [...source.matchAll(/value: "([^"]+)"/g)].map((match) => match[1]);
 
   assert.deepEqual(values, ["system", "dark", "light"]);
-  assert.match(source, /label: "Pitch black \/ gold"/);
-  assert.match(source, /description: "Use HOOMA's default black system appearance\."/);
+  assert.match(source, /label: "Dark"/);
+  assert.match(source, /description: "Use HOOMA's default dark appearance\."/);
   assert.doesNotMatch(source, /future-pitch|FUTURE PITCH/i);
 });
 
@@ -100,17 +100,11 @@ test("System is dark before the app bundle without a white theme flash", async (
   assert.doesNotMatch(source, /future-pitch/i);
 });
 
-test("root System-dark stylesheet is true black", async () => {
+test("default and explicit Dark share charcoal, with Light using the daylight palette", async () => {
   const source = await readFile(new URL("../apps/web/src/theme.css", import.meta.url), "utf8");
 
-  assert.doesNotMatch(source, /future-pitch/i);
-  assert.doesNotMatch(source, /--electric-blue|--bg-deep|--lime-bright/);
-  assert.doesNotMatch(source, /:root\[data-appearance="dark"\]/);
-  assert.match(source, /:root\[data-appearance="system"\]\[data-theme="dark"\]/);
-  assert.match(source, /--app-bg:\s*#000000/);
-  assert.match(
-    source,
-    /:root\[data-appearance="system"\]\[data-theme="dark"\] body\s*\{\s*background:\s*#000000/,
-  );
-  assert.match(source, /:root\[data-theme="light"\]/);
+  assert.doesNotMatch(source, /:root\[data-appearance="(?:system|dark)"\]/);
+  assert.match(source, /--hooma-ui-bg:\s*#131314/);
+  assert.match(source, /:root\[data-theme="light"\] \{[\s\S]*?--hooma-ui-bg:\s*#f8fafc/);
+  assert.match(source, /body \{[\s\S]*?background: var\(--hooma-ui-bg\)/);
 });

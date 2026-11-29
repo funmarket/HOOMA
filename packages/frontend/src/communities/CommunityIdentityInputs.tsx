@@ -1,3 +1,4 @@
+import { HoomaSelect, type HoomaSelectOption } from "@hooma/ui";
 import React, { useEffect, useState } from "react";
 
 export type CommunityIdentitySlot = "logo" | "banner";
@@ -6,6 +7,12 @@ export type CommunityIdentitySelection = {
   readonly url: string;
   readonly file: File | null;
 };
+
+const IMAGE_SOURCES: readonly HoomaSelectOption<CommunityIdentitySelection["mode"]>[] = [
+  { value: "none", label: "No image" },
+  { value: "external", label: "External URL" },
+  { value: "upload", label: "Upload image" },
+];
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -86,26 +93,21 @@ export function CommunityIdentityInput({
 }) {
   const title = slot === "logo" ? "Community logo" : "Community banner";
   return (
-    <div className={slot === "banner" ? "field hooma-span-2" : "field"}>
-      <label htmlFor={"community-" + slot + "-mode"}>{title} source</label>
-      <select
+    <div className={selection.mode === "none" ? "field" : "field hooma-span-2"}>
+      <HoomaSelect
         id={"community-" + slot + "-mode"}
-        aria-label={title + " source"}
+        label={title + " source"}
         value={selection.mode}
+        options={IMAGE_SOURCES}
         disabled={disabled}
-        onChange={(event) => {
-          const mode = event.target.value as CommunityIdentitySelection["mode"];
+        onChange={(mode) =>
           onChange({
             mode,
             url: mode === "external" ? selection.url : "",
             file: null,
-          });
-        }}
-      >
-        <option value="none">No image</option>
-        <option value="external">External URL</option>
-        <option value="upload">Upload image</option>
-      </select>
+          })
+        }
+      />
       {selection.mode === "external" ? (
         <label className="field">
           <span>{title} URL</span>

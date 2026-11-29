@@ -10,6 +10,9 @@ test("canonical theme layer remains after legacy web styles", async () => {
   const source = await readFile(mainSource, "utf8");
   assert.ok(source.indexOf('import "./theme.css"') > source.indexOf('import "./styles.css"'));
   assert.ok(source.indexOf('import "./light-mode.css"') > source.indexOf('import "./theme.css"'));
+  assert.ok(
+    source.indexOf('import "./controls.css"') > source.indexOf('import "./light-mode.css"'),
+  );
 });
 
 test("legacy web stylesheet does not redefine canonical title or caption sizes with hardcoded values", async () => {
@@ -38,8 +41,11 @@ test("legacy web stylesheet does not redefine canonical title or caption sizes w
     "legacy .eyebrow must use var(--type-caption) for font-size if it declares one",
   );
 
-  assert.match(theme, /h1,[^}]*\.type-title\s*\{\s*font-size:\s*var\(--type-title\)/);
-  assert.match(theme, /\.eyebrow,[^}]*\.type-caption\s*\{\s*font-size:\s*var\(--type-caption\)/);
+  assert.match(theme, /h1,[^}]*\.type-title\s*\{\s*font-size:\s*var\(--hooma-ui-page-title\)/);
+  assert.match(
+    theme,
+    /\.eyebrow,[^}]*\.type-caption\s*\{\s*font-size:\s*var\(--hooma-ui-eyebrow\)/,
+  );
 });
 
 test("legacy eyebrow presentation is consolidated without changing its final non-size values", async () => {
@@ -55,25 +61,19 @@ test("legacy eyebrow presentation is consolidated without changing its final non
 test("explicit dark inherits the identical root app palette instead of redeclaring it", async () => {
   const theme = await readFile(themeStyles, "utf8");
 
-  assert.match(theme, /:root\s*\{[\s\S]*--app-bg:\s*#070808/);
-  assert.match(theme, /:root\s*\{[\s\S]*--app-bg-raised:\s*#121212/);
-  assert.match(theme, /:root\s*\{[\s\S]*--app-text:\s*#f4f1ea/);
-  assert.match(theme, /:root\s*\{[\s\S]*--app-gold:\s*#e8c36a/);
-  assert.match(theme, /:root\s*\{[\s\S]*--app-positive:\s*#a3e635/);
-  assert.match(theme, /:root\s*\{[\s\S]*--app-lime:\s*var\(--app-positive\)/);
+  assert.match(theme, /--hooma-ui-bg:\s*#131314/);
+  assert.match(theme, /--hooma-ui-surface-raised:\s*#282a2c/);
+  assert.match(theme, /--hooma-ui-text:\s*#e3e3e3/);
+  assert.match(theme, /--app-gold:\s*#e8c36a/);
+  assert.match(theme, /--hooma-ui-accent:\s*#a3e635/);
+  assert.match(theme, /--app-lime:\s*var\(--hooma-ui-accent-text\)/);
   assert.doesNotMatch(theme, /:root\[data-appearance="dark"\]\s*\{/);
 });
 
-test("zero-drift cleanup keeps light and System-dark overrides intact", async () => {
+test("Light changes shared tokens and System uses the default charcoal palette", async () => {
   const theme = await readFile(themeStyles, "utf8");
 
-  assert.match(theme, /:root\[data-theme="light"\]\s*\{[\s\S]*--app-bg:\s*#f0f2f5/);
-  assert.match(
-    theme,
-    /:root\[data-appearance="system"\]\[data-theme="dark"\]\s*\{[\s\S]*--app-bg:\s*#000000/,
-  );
-  assert.match(
-    theme,
-    /:root\[data-appearance="system"\]\[data-theme="dark"\] body\s*\{\s*background:\s*#000000/,
-  );
+  assert.match(theme, /:root\[data-theme="light"\]\s*\{[\s\S]*--hooma-ui-bg:\s*#f8fafc/);
+  assert.doesNotMatch(theme, /:root\[data-appearance="system"\]/);
+  assert.match(theme, /body\s*\{[^}]*background:\s*var\(--hooma-ui-bg\)/);
 });

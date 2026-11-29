@@ -1,3 +1,4 @@
+import { HoomaSelect } from "@hooma/ui";
 import { ATHLETES_SPORTS, type AthletesSport } from "@hooma/contracts/athletes";
 import {
   GEAR_UP_GEAR_CATEGORIES,
@@ -116,34 +117,24 @@ export function GearUpFilters({
       </label>
 
       <div className="gear-up-location-filters">
-        <label>
-          <span>City</span>
-          <select
-            value={value.city}
-            onChange={(event) => onChange({ ...value, city: event.target.value, houma: "" })}
-          >
-            <option value="">All cities</option>
-            {cities.map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Houma</span>
-          <select
-            value={value.houma}
-            onChange={(event) => onChange({ ...value, houma: event.target.value })}
-          >
-            <option value="">All Houmas</option>
-            {houmas.map((houma) => (
-              <option key={houma} value={houma}>
-                {houma}
-              </option>
-            ))}
-          </select>
-        </label>
+        <HoomaSelect
+          label="City"
+          value={value.city}
+          options={[
+            { value: "", label: "All cities" },
+            ...cities.map((value) => ({ value, label: value })),
+          ]}
+          onChange={(city) => onChange({ ...value, city, houma: "" })}
+        />
+        <HoomaSelect
+          label="Houma"
+          value={value.houma}
+          options={[
+            { value: "", label: "All Houmas" },
+            ...houmas.map((value) => ({ value, label: value })),
+          ]}
+          onChange={(houma) => onChange({ ...value, houma })}
+        />
       </div>
 
       <fieldset className="gear-up-filter-group">

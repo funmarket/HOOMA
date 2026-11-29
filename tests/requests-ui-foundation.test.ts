@@ -7,10 +7,10 @@ const requestsCss = readFileSync("packages/frontend/src/requests/requests.css", 
 
 test("canonical HOOMA UI tokens define the Requests visual foundation", () => {
   for (const token of [
-    "--hooma-ui-bg: #050605;",
-    "--hooma-ui-surface: #0b0c0a;",
-    "--hooma-ui-outline: rgba(190, 180, 145, 0.22);",
-    "--hooma-ui-accent: #aef02f;",
+    "--hooma-ui-bg: #131314;",
+    "--hooma-ui-surface: #1e1f20;",
+    "--hooma-ui-outline: #333537;",
+    "--hooma-ui-accent: #a3e635;",
     "--hooma-ui-page-title: 24px;",
     "--hooma-ui-section-title: 20px;",
     "--hooma-ui-card-title: 17px;",
@@ -29,7 +29,7 @@ test("Requests consumes the canonical outline without legacy gold container effe
   assert.equal(requestsCss.includes("var(--app-line-strong)"), false);
 });
 
-test("Requests primary interaction state uses remix green without filled-green buttons", () => {
+test("Requests primary interaction state uses Volt Lime without filled-green buttons", () => {
   assert.ok(requestsCss.includes(".help-action--primary"));
   assert.ok(requestsCss.includes("border-color: var(--hooma-ui-accent);"));
   assert.ok(requestsCss.includes("color: var(--hooma-ui-accent);"));
@@ -43,12 +43,15 @@ test("Requests fits all three Help tabs in one responsive mobile row", () => {
   assert.match(requestsCss, /\.help-tab svg\s*\{[^}]*width:\s*clamp\(/s);
 });
 
-test("Requests ordinary SVG icons use Brilliant Silver with semantic exceptions", () => {
-  assert.match(requestsCss, /\.requests-page svg\s*\{[^}]*color:\s*#a9b0b4;/s);
-  assert.match(requestsCss, /\.help-tab\.is-active\s*\{[^}]*color:\s*#aef02f;/s);
+test("Requests uses muted icons and Volt Lime selection", () => {
+  assert.match(requestsCss, /\.requests-page svg\s*\{[^}]*color:\s*var\(--hooma-ui-text-meta\);/s);
   assert.match(
     requestsCss,
-    /\.request-root-switch button\[aria-pressed="true"\]\s*\{[^}]*color:\s*#ffae42;/s,
+    /\.help-tab\.is-active\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\);/s,
+  );
+  assert.match(
+    requestsCss,
+    /\.request-root-switch button\[aria-pressed="true"\]\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\);/s,
   );
 });
 

@@ -15,7 +15,7 @@
 
 .pitch-hero h1 {
   color: var(--app-text-strong);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: clamp(3.5rem, 13vw, 7rem);
   line-height: 0.86;
   letter-spacing: -0.055em;
@@ -94,7 +94,7 @@
 
 .pitch-detail-hero h1 {
   color: var(--app-text-strong);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: clamp(2.8rem, 8vw, 5.2rem);
   line-height: 0.9;
   letter-spacing: -0.045em;

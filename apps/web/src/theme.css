@@ -1,29 +1,37 @@
+/* Shared HOOMA appearance tokens. Feature styles can alias these values. */
 :root {
-  --font-display: "Fraunces", Georgia, serif;
+  color-scheme: dark;
   --font-ui: "Source Sans 3", system-ui, sans-serif;
+  --font-display: var(--font-ui);
   --type-title: 24px;
-  --type-section: 22px;
-  --type-card: 16px;
-  --type-body: 14px;
+  --type-section: 20px;
+  --type-card: 17px;
+  --type-body: 16px;
   --type-subtitle: 14px;
   --type-caption: 12px;
-  --type-nav: 11px;
-
-  /*
-   * Canonical HOOMA UI foundation. New surfaces consume these tokens first;
-   * existing surfaces migrate deliberately instead of inventing page-local systems.
-   */
-  --hooma-ui-bg: #050605;
-  --hooma-ui-surface: #0b0c0a;
-  --hooma-ui-surface-raised: #0e0f0d;
-  --hooma-ui-outline: rgba(190, 180, 145, 0.22);
-  --hooma-ui-outline-hover: rgba(195, 188, 163, 0.3);
-  --hooma-ui-text: #f5f4ef;
-  --hooma-ui-text-description: #d8d4ca;
-  --hooma-ui-text-meta: #b8b5ad;
-  --hooma-ui-text-placeholder: #858780;
+  --type-nav: 12px;
+  --hooma-ui-bg: #131314;
+  --hooma-ui-surface: #1e1f20;
+  --hooma-ui-surface-raised: #282a2c;
+  --hooma-ui-subtle: var(--hooma-ui-surface);
+  --hooma-ui-outline: #333537;
+  --hooma-ui-outline-hover: #444746;
+  --hooma-ui-text: #e3e3e3;
+  --hooma-ui-text-description: var(--hooma-ui-text);
+  --hooma-ui-text-meta: #9aa0a6;
+  --hooma-ui-text-placeholder: var(--hooma-ui-text-meta);
   --hooma-ui-text-secondary: var(--hooma-ui-text-meta);
-  --hooma-ui-accent: #aef02f;
+  --hooma-ui-accent: #a3e635;
+  --hooma-ui-accent-text: #a3e635;
+  --hooma-ui-accent-lip: #4d7c0f;
+  --hooma-ui-control-outline: #444746;
+  --hooma-ui-control-lip: #282a2c;
+  --hooma-ui-control-label: 1rem;
+  --hooma-ui-control-line: 1.375;
+  --hooma-ui-pill: 9999px;
+  --hooma-ui-tab-muted: #9aa0a6;
+  --hooma-ui-danger-lip: #7f3434;
+  --hooma-ui-input-outline: #6b6e70;
   --hooma-ui-radius-card: 18px;
   --hooma-ui-radius-control: 14px;
   --hooma-ui-page-title: 24px;
@@ -45,171 +53,109 @@
   --hooma-ui-control-min-height: 48px;
   --hooma-ui-touch-target: 48px;
 
-  --app-bg: #070808;
-  --app-bg-raised: #121212;
-  --app-surface: #121212;
-  --app-text-strong: #f4f1ea;
-  --app-text: #f4f1ea;
-  --app-text-secondary: #c8c3b8;
-  --app-text-caption: #c8c3b8;
+  --app-bg: var(--hooma-ui-bg);
+  --app-bg-raised: var(--hooma-ui-surface-raised);
+  --app-surface: var(--hooma-ui-surface);
+  --app-subtle: var(--hooma-ui-subtle);
+  --app-text-strong: var(--hooma-ui-text);
+  --app-text: var(--hooma-ui-text-description);
+  --app-text-secondary: var(--hooma-ui-text-meta);
+  --app-text-caption: var(--hooma-ui-text-meta);
   --app-gold: #e8c36a;
   --app-gold-dim: #b8953a;
-  --app-outline: color-mix(in srgb, var(--app-surface) 78%, #ffffff);
-  --app-outline-gold: color-mix(in srgb, var(--app-gold) 38%, transparent);
-  --app-elevate:
-    0 1px 0 color-mix(in srgb, #ffffff 10%, transparent), 0 8px 22px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 color-mix(in srgb, #ffffff 8%, transparent);
-
-  /*
-   * HOOMA semantic color contract.
-   * Positive / active / success / healthy counts -> green.
-   * People identity / usernames / member and role states -> people blue.
-   * Warning / caution / attention -> orange.
-   * Destructive / error -> red.
-   * Gold remains a brand/title accent and must not communicate state.
-   */
-  --app-positive: #a3e635;
-  --app-people-blue: #58bfff;
-  --app-warning: #ff913d;
-  --app-danger: #ff6b61;
-
-  /* Backward-compatible alias while older surfaces migrate to semantic tokens. */
-  --app-lime: var(--app-positive);
-  --app-line: rgba(232, 195, 106, 0.28);
-  --app-line-strong: rgba(232, 195, 106, 0.42);
+  --app-outline: var(--hooma-ui-outline);
+  --app-outline-gold: transparent;
+  --app-elevate: 0 4px 14px rgb(0 0 0 / 16%);
+  --app-accent: var(--hooma-ui-accent-text);
+  --app-accent-hover: var(--hooma-ui-accent-text);
+  --app-accent-soft: var(--hooma-ui-surface-raised);
+  --app-positive: var(--hooma-ui-accent-text);
+  --app-positive-soft: var(--hooma-ui-surface-raised);
+  --app-people-blue: #83bfff;
+  --app-warning: #ffae72;
+  --app-danger: #ff8981;
+  --app-lime: var(--hooma-ui-accent-text);
+  --app-line: var(--hooma-ui-outline);
+  --app-line-strong: var(--hooma-ui-control-outline);
 }
 
 :root[data-theme="light"] {
-  --hooma-ui-bg: #f0f2f5;
+  color-scheme: light;
+  --hooma-ui-bg: #f8fafc;
   --hooma-ui-surface: #ffffff;
-  --hooma-ui-surface-raised: #ffffff;
-  --hooma-ui-subtle: #efefef;
-  --hooma-ui-outline: #dbdbdb;
-  --hooma-ui-outline-hover: #0866ff;
-  --hooma-ui-text: #050505;
-  --hooma-ui-text-description: #262626;
-  --hooma-ui-text-meta: #65676b;
-  --hooma-ui-text-placeholder: #8a8d91;
-  --hooma-ui-text-secondary: var(--hooma-ui-text-meta);
-  --hooma-ui-accent: #2f6f3e;
-
-  --app-bg: #f0f2f5;
-  --app-bg-raised: #ffffff;
-  --app-surface: #ffffff;
-  --app-subtle: #efefef;
-  --app-text-strong: #050505;
-  --app-text: #262626;
-  --app-text-secondary: #65676b;
-  --app-text-caption: #65676b;
-  --app-accent: #2f6f3e;
-  --app-accent-hover: #245c33;
-  --app-accent-soft: #eaf5ed;
+  --hooma-ui-surface-raised: #f1f5f9;
+  --hooma-ui-subtle: #f1f5f9;
+  --hooma-ui-outline: #cbd5e1;
+  --hooma-ui-outline-hover: #94a3b8;
+  --hooma-ui-text: #0f172a;
+  --hooma-ui-text-description: #475569;
+  --hooma-ui-text-meta: #475569;
+  --hooma-ui-text-placeholder: #64748b;
+  --hooma-ui-accent: #65a30d;
+  --hooma-ui-accent-text: #4d7c0f;
+  --hooma-ui-accent-lip: #365314;
+  --hooma-ui-control-outline: #94a3b8;
+  --hooma-ui-control-lip: #cbd5e1;
+  --hooma-ui-tab-muted: #5f6e83;
+  --hooma-ui-danger-lip: #991b1b;
+  --hooma-ui-input-outline: #64748b;
   --app-gold: #8a6500;
   --app-gold-dim: #6f5200;
-  --app-positive: #15803d;
-  --app-positive-soft: #dcfce7;
-  --app-people-blue: #0866ff;
-  --app-warning: #c2410c;
-  --app-danger: #dc2626;
-  --app-lime: var(--app-accent);
-  --app-line: #e4e6eb;
-  --app-line-strong: #dbdbdb;
-  --app-outline: #dbdbdb;
-  --app-outline-gold: transparent;
-  --app-elevate: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --app-people-blue: #1d4ed8;
+  --app-warning: #9a3412;
+  --app-danger: #b91c1c;
+  --app-elevate: 0 3px 12px rgb(15 23 42 / 6%);
 }
 
-:root[data-appearance="system"][data-theme="dark"] {
-  --app-bg: #000000;
-  --app-bg-raised: #0a0a0a;
-  --app-surface: #121212;
-  --app-text-strong: #f4f1ea;
-  --app-text: #f4f1ea;
-  --app-text-secondary: #c8c3b8;
-  --app-text-caption: #c8c3b8;
-  --app-gold: #e8c36a;
-  --app-gold-dim: #b8953a;
-  --app-positive: #a3e635;
-  --app-people-blue: #58bfff;
-  --app-warning: #ff913d;
-  --app-danger: #ff6b61;
-  --app-lime: var(--app-positive);
-  --app-line: rgba(232, 195, 106, 0.28);
-  --app-line-strong: rgba(232, 195, 106, 0.42);
-}
-
-html {
+html,
+body {
   min-height: 100%;
-  background: var(--app-bg);
+  background: var(--hooma-ui-bg);
 }
 
 body {
   min-height: 100vh;
-  color: var(--app-text);
-  background:
-    radial-gradient(
-      circle at 92% 4%,
-      color-mix(in srgb, var(--app-lime) 8%, transparent),
-      transparent 26rem
-    ),
-    radial-gradient(
-      circle at 4% 34%,
-      color-mix(in srgb, var(--app-gold) 9%, transparent),
-      transparent 30rem
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--app-bg-raised) 54%, var(--app-bg)),
-      var(--app-bg) 42%
-    );
-  background-attachment: fixed;
+  color: var(--hooma-ui-text);
   font-size: var(--hooma-ui-body);
   line-height: 1.5;
 }
 
-:root[data-appearance="system"][data-theme="dark"] body {
-  background: #000000;
-}
-
-:root[data-theme="light"] body {
-  background: #f0f2f5;
-}
-
 h1,
 .type-title {
-  font-size: var(--type-title);
-  color: var(--app-text-strong);
+  font-size: var(--hooma-ui-page-title);
 }
-
+h2,
+.type-section {
+  font-size: var(--hooma-ui-section-title);
+}
+h3 {
+  font-size: var(--hooma-ui-card-title);
+}
+h1,
 h2,
 h3,
+.type-title,
 .type-section {
-  font-size: var(--type-section);
-  color: var(--app-text-strong);
+  color: var(--hooma-ui-text);
 }
-
 p,
 .type-body {
   font-size: var(--hooma-ui-body);
-  color: var(--app-text);
+  color: var(--hooma-ui-text-description);
 }
-
 .muted,
 .type-subtitle {
-  font-size: var(--type-subtitle);
-  color: var(--app-text-secondary);
+  font-size: var(--hooma-ui-meta);
+  color: var(--hooma-ui-text-meta);
 }
-
 small,
 .eyebrow,
 .type-caption {
-  font-size: var(--type-caption);
+  font-size: var(--hooma-ui-eyebrow);
 }
-
 .hooma-bottom-nav__label {
   font-size: var(--type-nav);
 }
-
 .eyebrow {
   color: var(--app-gold);
 }

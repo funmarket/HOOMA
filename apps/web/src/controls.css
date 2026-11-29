@@ -1,0 +1,611 @@
+/* App-wide controls. Surface composition, such as a media tile, keeps its own layout. */
+#root
+  :where(
+    button:not(
+      .hooma-wordmark,
+      .home-gateway-card,
+      .hooma-now-card__interactive,
+      .hooma-select__trigger
+    ),
+    a.button,
+    a.hooma-create-action,
+    a.watch-section-action,
+    a.admin-link,
+    .admin-navigation a,
+    a.help-action,
+    a.athletes-action,
+    a.coach-primary-action,
+    a.coach-secondary-action,
+    a.page-banner__action,
+    a.pickup-match-card-cta,
+    a.hooma-now-card__cta-button,
+    a[class$="-action"],
+    a[class*="-action "],
+    a.ride-button--primary,
+    a.place-primary-link,
+    a.fundraiser-card__open,
+    a.play-player-publish,
+    a.play-player-card__action--invite,
+    .place-detail-actions > a,
+    [data-hooma-action]
+  ) {
+  --control-contour: var(--hooma-ui-control-outline);
+  --control-ink: var(--hooma-ui-text);
+  --control-lip: var(--hooma-ui-control-lip);
+  --control-rest: var(--hooma-ui-surface);
+  min-height: var(--hooma-ui-control-min-height);
+  min-width: var(--hooma-ui-touch-target);
+  max-width: 100%;
+  border: 1.5px solid var(--control-contour);
+  border-radius: var(--hooma-ui-pill);
+  background: var(--control-rest);
+  color: var(--control-ink);
+  box-shadow: 0 3px 0 var(--control-lip);
+  font: 600 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+  cursor: pointer;
+  transform: none;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    translate 150ms ease;
+}
+
+#root :where(a.button, a.hooma-create-action, a.watch-section-action, a.admin-link) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#root
+  :where(
+    button[type="submit"],
+    .button:not(.secondary),
+    .hooma-create-action,
+    .hooma-form-actions .button:not(.secondary),
+    .event-form__primary-action,
+    .help-action--primary,
+    .athletes-action--primary,
+    .coach-primary-action,
+    .admin-primary-action,
+    .hooma-form__submit,
+    .play-hero-pro__action,
+    .play-player-publish,
+    .play-player-card__action--invite,
+    .ride-button--primary,
+    .ride-page-banner-action,
+    .place-primary-link,
+    .play-event-primary-action,
+    .pitch-add-action,
+    [data-hooma-action="primary"]
+  ) {
+  --control-contour: var(--hooma-ui-accent);
+  --control-ink: var(--hooma-ui-accent-text);
+  --control-lip: var(--hooma-ui-accent-lip);
+  font-weight: 700;
+}
+
+#root
+  :where(button, a, [data-hooma-action]):where(
+    .danger,
+    .help-action--danger,
+    .admin-danger-action,
+    .hooma-media-button--danger,
+    .entity-delete-action,
+    [data-hooma-action="danger"]
+  ) {
+  --control-contour: var(--app-danger);
+  --control-ink: var(--app-danger);
+  --control-lip: var(--hooma-ui-danger-lip);
+}
+
+#root
+  :where(button, a, [data-hooma-action]):where(
+    [aria-pressed="true"],
+    [role="radio"][aria-checked="true"],
+    .gear-up-chip.is-active
+  ) {
+  --control-contour: var(--hooma-ui-accent);
+  --control-ink: var(--hooma-ui-accent-text);
+  --control-lip: var(--hooma-ui-accent-lip);
+  --control-rest: var(--hooma-ui-surface-raised);
+}
+
+#root
+  :where(button, a, [data-hooma-action]):where(:hover):where(
+    :not(:disabled, [aria-disabled="true"])
+  ) {
+  --control-rest: var(--hooma-ui-surface-raised);
+}
+
+#root
+  :where(
+    button:not(
+      .hooma-wordmark,
+      .home-gateway-card,
+      .hooma-now-card__interactive,
+      .hooma-select__trigger
+    ),
+    a.button,
+    a.hooma-create-action,
+    a.watch-section-action,
+    a.admin-link,
+    .admin-navigation a,
+    a.help-action,
+    a.athletes-action,
+    a.coach-primary-action,
+    a.coach-secondary-action,
+    a.page-banner__action,
+    a.pickup-match-card-cta,
+    a.hooma-now-card__cta-button,
+    a[class$="-action"],
+    a[class*="-action "],
+    a.ride-button--primary,
+    a.place-primary-link,
+    a.fundraiser-card__open,
+    a.play-player-publish,
+    a.play-player-card__action--invite,
+    .place-detail-actions > a,
+    [data-hooma-action],
+    [data-hooma-segments] > a,
+    [role="tablist"] > a
+  ):active:not(:disabled, [aria-disabled="true"]) {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--control-lip, transparent);
+}
+
+#root :where(button, a, input, select, textarea, [role="combobox"]):focus-visible {
+  outline: 2px solid var(--hooma-ui-accent-text);
+  outline-offset: 3px;
+}
+
+#root
+  :where(
+    button:disabled,
+    [data-hooma-action][aria-disabled="true"],
+    input:disabled,
+    select:disabled
+  ) {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+#root :where(.hooma-notification-trigger, .hooma-profile-trigger, .hooma-topbar__actions button) {
+  min-inline-size: var(--hooma-ui-touch-target);
+  min-block-size: var(--hooma-ui-touch-target);
+  padding-inline: 8px;
+}
+
+#root :where(.watch-section-action > svg, .hooma-select__trigger > svg) {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
+#root
+  :where(
+    .hooma-ui-card,
+    .panel,
+    .status,
+    .state-card,
+    .auth-card,
+    .control-room,
+    .hooma-settings-panel,
+    .hooma-create-callout,
+    .hooma-create-preview,
+    .hooma-hq-hero,
+    .hooma-discovery-card,
+    .hooma-domain-card,
+    .admin-panel,
+    .admin-data-panel,
+    .admin-user-detail-panel,
+    .challenge-card,
+    .donation-card,
+    .fundraiser-card,
+    .fundraiser-update-card,
+    .gear-up-shop-card,
+    .gear-up-product-card,
+    .athletes-card,
+    .hooma-now-card
+  ) {
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
+  border: 1px solid var(--hooma-ui-outline);
+  border-radius: var(--hooma-ui-radius-card);
+  box-shadow: var(--app-elevate);
+}
+
+#root :where(.hooma-topbar, .hooma-bottom-nav) {
+  background: var(--hooma-ui-surface);
+  border-color: var(--hooma-ui-outline);
+  color: var(--hooma-ui-text);
+}
+
+#root
+  :where(
+    [role="tablist"],
+    .watch-section-actions,
+    .auth-tabs,
+    .help-tabs,
+    .teams-tabs,
+    .athletes-view-tabs,
+    .gamers-home-tabs,
+    .gamer-hub-tabs,
+    [data-hooma-segments]
+  ) {
+  border: 1px solid var(--hooma-ui-outline);
+  border-radius: var(--hooma-ui-pill);
+  background: var(--hooma-ui-subtle);
+  box-shadow: none;
+  padding: 4px;
+  gap: 4px;
+}
+
+#root
+  :where(
+    [role="tablist"] > *,
+    .watch-section-actions > a,
+    .auth-tabs > *,
+    .help-tabs > a,
+    .teams-tabs > *,
+    .athletes-view-tabs > *,
+    .gamers-home-tabs > *,
+    .gamer-hub-tabs > *,
+    [data-hooma-segments] > *
+  ):where(button, a, [role="tab"]) {
+  --control-contour: transparent;
+  --control-lip: transparent;
+  --control-ink: var(--hooma-ui-tab-muted);
+  --control-rest: transparent;
+  min-height: var(--hooma-ui-control-min-height);
+  border: 1.5px solid var(--control-contour);
+  border-radius: var(--hooma-ui-pill);
+  color: var(--control-ink);
+  background: var(--control-rest);
+  box-shadow: 0 2px 0 var(--control-lip);
+  font: 600 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+#root
+  :where(
+    [role="tablist"] > *,
+    .watch-section-actions > *,
+    .auth-tabs > *,
+    .help-tabs > *,
+    .teams-tabs > *,
+    .athletes-view-tabs > *,
+    .gamers-home-tabs > *,
+    .gamer-hub-tabs > *,
+    [data-hooma-segments] > *
+  ):where(
+    .is-active,
+    .active,
+    [aria-selected="true"],
+    [aria-current="page"],
+    [aria-pressed="true"]
+  ) {
+  --control-contour: var(--hooma-ui-accent);
+  --control-lip: var(--hooma-ui-accent-lip);
+  --control-ink: var(--hooma-ui-accent-text);
+  --control-rest: var(--hooma-ui-surface-raised);
+}
+
+:root[data-theme="light"]
+  #root
+  :where(
+    [role="tablist"] > *,
+    .watch-section-actions > *,
+    .auth-tabs > *,
+    .help-tabs > *,
+    .teams-tabs > *,
+    .athletes-view-tabs > *,
+    .gamers-home-tabs > *,
+    .gamer-hub-tabs > *,
+    [data-hooma-segments] > *
+  ):where(
+    .is-active,
+    .active,
+    [aria-selected="true"],
+    [aria-current="page"],
+    [aria-pressed="true"]
+  ) {
+  --control-rest: var(--hooma-ui-surface);
+}
+
+#root
+  :where(
+    input:not(
+      [type="radio"],
+      [type="checkbox"],
+      [type="range"],
+      [type="color"],
+      [type="hidden"],
+      [type="file"]
+    ),
+    select,
+    textarea,
+    .hooma-select__trigger
+  ) {
+  min-height: var(--hooma-ui-control-min-height);
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--hooma-ui-input-outline);
+  border-radius: var(--hooma-ui-radius-control);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
+  box-shadow: none;
+  font: 400 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  padding: 10px 14px;
+}
+
+#root :where(input, textarea)::placeholder {
+  color: var(--hooma-ui-text-placeholder);
+  opacity: 1;
+}
+
+#root :where(input[type="radio"], input[type="checkbox"]) {
+  accent-color: var(--hooma-ui-accent-text);
+}
+
+#root
+  :where(
+    .hooma-form-grid,
+    .watch-location-filters,
+    .gear-up-location-filters,
+    .hooma-privacy-choice
+  ) {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+#root :where(.hooma-form-grid, .watch-location-filters, .gear-up-location-filters) > * {
+  min-width: 0;
+}
+
+#root .hooma-form-grid .hooma-span-2 {
+  grid-column: 1 / -1;
+}
+
+#root .hooma-privacy-choice legend {
+  color: var(--hooma-ui-text);
+  font-size: var(--hooma-ui-meta);
+  font-weight: 600;
+}
+
+#root .hooma-privacy-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--hooma-ui-input-outline);
+  border-radius: 18px;
+  background: var(--hooma-ui-surface);
+}
+
+#root .hooma-privacy-choice label:has(input:checked) {
+  border-color: var(--hooma-ui-accent);
+  box-shadow: 0 3px 0 var(--hooma-ui-accent-lip);
+}
+
+#root .hooma-privacy-choice input {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 3px 0 0;
+}
+
+#root .hooma-privacy-choice strong {
+  color: var(--hooma-ui-text);
+  font-size: 16px;
+}
+#root .hooma-privacy-choice small {
+  color: var(--hooma-ui-text-meta);
+  font-size: 14px;
+}
+
+#root .hooma-select {
+  position: relative;
+  min-width: 0;
+}
+#root .hooma-select__trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: start;
+  cursor: pointer;
+}
+#root .hooma-select__trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  color: inherit;
+}
+#root .hooma-select__trigger[aria-expanded="true"] {
+  border-color: var(--hooma-ui-accent);
+}
+#root .hooma-select__list {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto;
+  z-index: 5;
+  max-height: min(16rem, 40vh);
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  color: var(--hooma-ui-text);
+  background: var(--hooma-ui-surface);
+  border: 1px solid var(--hooma-ui-outline-hover);
+  border-radius: var(--hooma-ui-radius-control);
+  box-shadow: var(--app-elevate);
+  list-style: none;
+}
+#root .hooma-select__option {
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: var(--hooma-ui-control-label);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#root .hooma-select__option > small {
+  font-size: var(--hooma-ui-meta);
+  color: var(--hooma-ui-text-meta);
+}
+
+#root .hooma-select__option[aria-selected="true"] {
+  color: var(--hooma-ui-accent-text);
+  font-weight: 600;
+}
+#root .hooma-select__option[data-highlighted="true"] {
+  background: var(--hooma-ui-surface-raised);
+  border-color: var(--hooma-ui-accent);
+}
+
+@media (max-width: 480px) {
+  #root .hooma-privacy-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 360px) {
+  #root .hooma-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root :where(button, a, [data-hooma-action]) {
+    transition: none;
+  }
+}
+
+#root .hooma-select > label {
+  display: block;
+  margin-bottom: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--hooma-ui-text-meta);
+  font: 600 var(--hooma-ui-meta) / 1.4 var(--font-ui);
+}
+
+#root :where(.hooma-privacy-choice label):has(input:focus-visible) {
+  outline: 2px solid var(--hooma-ui-accent-text);
+  outline-offset: 3px;
+}
+
+#root :where(.hooma-page, .hooma-create-page, .hooma-detail-page) {
+  --hooma-cream: var(--hooma-ui-text);
+  --hooma-muted: var(--hooma-ui-text-meta);
+  --hooma-lime: var(--hooma-ui-accent-text);
+}
+
+#root :where(.hooma-create-preview, .hooma-hq-hero)::after {
+  border: 0;
+}
+
+#root .hooma-form-grid .field {
+  min-width: 0;
+  align-content: start;
+}
+
+#root :where(.hooma-form-actions .button, .watch-section-action--utility) {
+  padding: 8px clamp(8px, 3vw, 16px);
+}
+
+#root .watch-search {
+  min-height: 48px;
+  border: 1px solid var(--hooma-ui-input-outline);
+  border-radius: var(--hooma-ui-radius-control);
+  background: var(--hooma-ui-surface);
+}
+
+#root .watch-search input {
+  min-height: 46px;
+  padding-inline: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+#root .watch-search:focus-within {
+  outline: 2px solid var(--hooma-ui-accent-text);
+  outline-offset: 3px;
+}
+
+#root :where(input[type="file"]) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 5px 8px;
+  border: 1px solid var(--hooma-ui-input-outline);
+  border-radius: var(--hooma-ui-radius-control);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
+  font: 400 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+}
+
+#root :where(input[type="file"])::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 5px 12px;
+  border: 1.5px solid var(--hooma-ui-control-outline);
+  border-radius: var(--hooma-ui-pill);
+  background: var(--hooma-ui-surface);
+  color: var(--hooma-ui-text);
+  box-shadow: 0 3px 0 var(--hooma-ui-control-lip);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Keep form submission and validation native while styling the popup where supported. */
+@supports (appearance: base-select) {
+  #root select,
+  #root select::picker(select) {
+    appearance: base-select;
+  }
+
+  #root select::picker(select) {
+    padding: 4px;
+    border: 1px solid var(--hooma-ui-outline-hover);
+    border-radius: var(--hooma-ui-radius-control);
+    color: var(--hooma-ui-text);
+    background: var(--hooma-ui-surface);
+    box-shadow: var(--app-elevate);
+  }
+
+  #root select::picker-icon {
+    color: var(--hooma-ui-text-meta);
+  }
+
+  #root select option {
+    min-height: var(--hooma-ui-control-min-height);
+    padding: 8px 10px;
+    border-radius: 10px;
+    font: 400 var(--hooma-ui-control-label) / var(--hooma-ui-control-line) var(--font-ui);
+  }
+
+  #root select option:checked {
+    color: var(--hooma-ui-accent-text);
+  }
+
+  #root select option:is(:hover, :focus-visible) {
+    background: var(--hooma-ui-surface-raised);
+  }
+}

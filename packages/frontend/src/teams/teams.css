@@ -175,7 +175,7 @@
     auto;
 }
 .team-create-panel h2 {
-  font-family: Georgia, serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 25px;
   margin: 0.15em 0 0;
 }
@@ -203,7 +203,7 @@
   align-self: center;
   background: radial-gradient(circle, rgba(201, 154, 72, 0.15), transparent 64%);
   color: #efcf8f;
-  font-family: Georgia, serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 25px;
   font-weight: 900;
 }
@@ -318,7 +318,7 @@
 .team-game-card > strong {
   min-width: 84px;
   text-align: center;
-  font-family: Georgia, serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 24px;
   color: #efd29a;
 }
@@ -345,7 +345,7 @@
   flex: 1;
 }
 .team-profile-hero h1 {
-  font-family: Georgia, serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: clamp(38px, 7vw, 66px);
   margin: 4px 0 8px;
 }
@@ -366,7 +366,7 @@
   border-radius: 24px;
   background: #080808;
   color: #e8c57f;
-  font-family: Georgia, serif;
+  font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 32px;
   font-weight: 900;
   overflow: hidden;

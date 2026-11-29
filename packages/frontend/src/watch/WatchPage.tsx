@@ -1,3 +1,4 @@
+import { HoomaSelect } from "@hooma/ui";
 import { useEffect, useMemo, useState } from "react";
 import { PageBanner } from "../page-banner/PageBanner";
 import type { WatchEventKind } from "@hooma/contracts";
@@ -6,6 +7,7 @@ import { useEventApi } from "../events/useEventApi";
 import { CulturalEventCard } from "./CulturalEventCard";
 import { WatchSectionNavigation } from "./WatchSectionNavigation";
 import { WatchTicket } from "./WatchTicket";
+import { CalendarIcon } from "../ui/HoomaIcons";
 
 function normalize(value: string | null | undefined): string {
   return value?.trim().toLocaleLowerCase() ?? "";
@@ -213,36 +215,24 @@ export function WatchPage() {
             />
           </label>
           <div className="watch-location-filters">
-            <label>
-              <span>City</span>
-              <select
-                aria-label="City"
-                value={city}
-                onChange={(event) => setCity(event.target.value)}
-              >
-                <option value="">All cities</option>
-                {cities.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>Houma</span>
-              <select
-                aria-label="Houma"
-                value={houma}
-                onChange={(event) => setHouma(event.target.value)}
-              >
-                <option value="">All Houmas</option>
-                {houmas.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <HoomaSelect
+              label="City"
+              value={city}
+              options={[
+                { value: "", label: "All cities" },
+                ...cities.map((value) => ({ value, label: value })),
+              ]}
+              onChange={setCity}
+            />
+            <HoomaSelect
+              label="Houma"
+              value={houma}
+              options={[
+                { value: "", label: "All Houmas" },
+                ...houmas.map((value) => ({ value, label: value })),
+              ]}
+              onChange={setHouma}
+            />
           </div>
         </div>
       </div>
@@ -295,7 +285,7 @@ export function WatchPage() {
         <div className="hooma-lane--content">
           <div className="watch-empty-state">
             <div className="watch-empty-state__icon" aria-hidden="true">
-              ◫
+              <CalendarIcon size={36} />
             </div>
             <strong>No {kind === "MATCH" ? "match" : "cultural"} events yet.</strong>
             <p>New Watch events across HOOMA will appear here.</p>

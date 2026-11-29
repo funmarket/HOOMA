@@ -455,7 +455,7 @@ export function CreateHoomaPage() {
                 maxLength={100}
               />
             </label>
-            <label className="field">
+            <label className="field hooma-span-2">
               <span>Houma / neighborhood</span>
               <input
                 value={houma}

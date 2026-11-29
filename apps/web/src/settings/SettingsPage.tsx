@@ -15,17 +15,17 @@ const WEB_CHOICES = [
   {
     value: "system",
     label: "System theme",
-    description: "Use HOOMA's default black system appearance.",
+    description: "Use HOOMA's default dark appearance.",
   },
   {
     value: "dark",
-    label: "Pitch black / gold",
-    description: "Use HOOMA's primary dark football presentation.",
+    label: "Dark",
+    description: "Use charcoal surfaces and Volt Lime controls.",
   },
   {
     value: "light",
     label: "Light",
-    description: "Use a bright high-contrast HOOMA presentation.",
+    description: "Use cool daylight surfaces and deep green controls.",
   },
 ] as const satisfies readonly {
   value: AppearanceMode;

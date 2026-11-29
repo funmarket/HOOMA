@@ -12,7 +12,7 @@ registerHooks({
   },
 });
 
-test("Watch location filters retain accessible names when phone visual labels are hidden", async () => {
+test("Watch location filters expose stable accessible names and display their current selection", async () => {
   const dom = new JSDOM("<!doctype html><html><body></body></html>", {
     url: "http://localhost/watch",
   });
@@ -32,19 +32,13 @@ test("Watch location filters retain accessible names when phone visual labels ar
         children: React.createElement(WatchPage),
       }),
     );
-    // Phone presentation hides the visible captions. Names must survive that state.
-    for (const caption of dom.window.document.querySelectorAll(
-      ".watch-location-filters label > span",
-    )) {
-      caption.setAttribute("hidden", "");
-    }
     for (const [name, option] of [
       ["City", "All cities"],
       ["Houma", "All Houmas"],
     ]) {
       const select = getByRole(dom.window.document.body, "combobox", { name });
-      assert.equal((select as HTMLSelectElement).value, "");
-      assert.equal(getByRole(select, "option", { selected: true }).textContent, option);
+      assert.equal(select.getAttribute("aria-expanded"), "false");
+      assert.equal(select.textContent?.trim(), option);
     }
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);

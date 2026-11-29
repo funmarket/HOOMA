@@ -93,9 +93,9 @@
 }
 
 .help-tab.is-active {
-  border-color: #aef02f;
-  background: #090a08;
-  color: #aef02f;
+  border-color: var(--hooma-ui-accent);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 /* --- actions ---------------------------------------------------------- */
@@ -222,9 +222,9 @@
 }
 
 .request-root-switch button[aria-pressed="true"] {
-  border-color: #ffae42;
-  background: #090a08;
-  color: #ffae42;
+  border-color: var(--hooma-ui-accent);
+  background: var(--hooma-ui-surface-raised);
+  color: var(--hooma-ui-accent-text);
 }
 
 .request-search-row {
@@ -1121,7 +1121,7 @@
 
 /* Requests-local application of the product-owner ordinary icon color. */
 .requests-page svg {
-  color: #a9b0b4;
+  color: var(--hooma-ui-text-meta);
 }
 
 .help-tab.is-active svg,
