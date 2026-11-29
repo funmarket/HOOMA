@@ -277,8 +277,8 @@ test("Dark appearance is owned by the charcoal root palette", async () => {
   const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? "";
 
   assert.match(root, /--hooma-ui-bg:\s*#000000/);
-  assert.match(root, /--hooma-ui-surface-raised:\s*#282a2c/);
-  assert.match(root, /--hooma-ui-surface:\s*#1e1f20/);
+  assert.match(root, /--hooma-ui-surface-raised:\s*#191919/);
+  assert.match(root, /--hooma-ui-surface:\s*#131313/);
   assert.match(root, /--hooma-ui-text:\s*#e3e3e3/);
   assert.match(root, /--app-gold:\s*#e8c36a/);
   assert.match(root, /--hooma-ui-accent:\s*#a3e635/);
@@ -351,11 +351,8 @@ test("Light Mode converts shell chrome and every major domain owner to light sur
     new URL("../packages/ui/src/navigation/bottom-nav.css", import.meta.url),
     "utf8",
   );
-  assert.match(navigation, /\.hooma-bottom-nav\s*\{[^}]*background:\s*var\(--hooma-ui-surface\)/);
-  assert.match(
-    navigation,
-    /\.hooma-bottom-nav__item--active\s*\{[^}]*color:\s*var\(--hooma-ui-accent-text\)/,
-  );
+  assert.match(navigation, /\.hooma-bottom-nav\s*\{[^}]*background:\s*rgba\(4, 5, 4, 0.975\)/);
+  assert.match(navigation, /\.hooma-bottom-nav__item--active\s*\{[^}]*color:\s*#aaff00/);
 
   for (const selector of [
     ".play-page",

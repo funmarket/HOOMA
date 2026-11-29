@@ -2,7 +2,7 @@
 #root
   :where(
     button:not(
-      .hooma-wordmark,
+      .hooma-topbar button,
       .home-gateway-card,
       .hooma-now-card__interactive,
       .hooma-select__trigger
@@ -124,7 +124,7 @@
 #root
   :where(
     button:not(
-      .hooma-wordmark,
+      .hooma-topbar button,
       .home-gateway-card,
       .hooma-now-card__interactive,
       .hooma-select__trigger
@@ -171,13 +171,6 @@
   cursor: not-allowed;
 }
 
-#root :where(.hooma-notification-trigger, .hooma-profile-trigger, .hooma-topbar__actions button) {
-  min-inline-size: var(--hooma-ui-touch-target);
-  min-block-size: var(--hooma-ui-touch-target);
-  border-radius: var(--hooma-ui-radius-control);
-  padding-inline: 8px;
-}
-
 #root :where(.watch-section-action > svg, .hooma-select__trigger > svg) {
   flex: 0 0 auto;
   color: currentColor;
@@ -214,12 +207,6 @@
   border: 1px solid var(--hooma-ui-outline);
   border-radius: var(--hooma-ui-radius-card);
   box-shadow: var(--app-elevate);
-}
-
-#root :where(.hooma-topbar, .hooma-bottom-nav) {
-  background: var(--hooma-ui-surface);
-  border-color: var(--hooma-ui-outline);
-  color: var(--hooma-ui-text);
 }
 
 #root

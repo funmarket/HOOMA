@@ -15,7 +15,13 @@
       (() => {
         const storageKey = "hooma-web-appearance";
         const saved = window.localStorage.getItem(storageKey);
-        const mode = saved === "dark" || saved === "light" || saved === "system" ? saved : "system";
+        const linked = new URLSearchParams(window.location.search).get("appearance");
+        const mode =
+          linked === "dark" || linked === "light"
+            ? linked
+            : saved === "dark" || saved === "light" || saved === "system"
+              ? saved
+              : "system";
         const resolved = mode === "system" ? "dark" : mode;
         document.documentElement.dataset.appearance = mode;
         document.documentElement.dataset.theme = resolved;

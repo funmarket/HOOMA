@@ -75,6 +75,30 @@ test("Light remains an explicit opt-in appearance", () => {
   assert.equal(document.documentElement.style.colorScheme, "light");
 });
 
+test("a guest appearance link selects and persists the theme without changing other URL state", () => {
+  storage.clear();
+  storage.set("hooma-web-appearance", "dark");
+  window.location = new URL("https://hooma.example/watch?kind=MATCH&appearance=light#filters");
+  const initialHistoryState = { key: "watch" };
+  window.history = {
+    state: initialHistoryState,
+    replaceState(state, title, url) {
+      assert.equal(state, initialHistoryState);
+      window.location = new URL(url);
+    },
+  };
+
+  theme.initializeWebAppearance();
+  assert.equal(document.documentElement.dataset.theme, "light");
+  assert.equal(theme.getWebAppearanceMode(), "light");
+  assert.equal(window.location.href, "https://hooma.example/watch?kind=MATCH#filters");
+
+  window.location.searchParams.set("appearance", "unknown");
+  theme.initializeWebAppearance();
+  assert.equal(document.documentElement.dataset.theme, "light");
+  assert.equal(window.location.searchParams.get("appearance"), "unknown");
+});
+
 test("Settings exposes only System, dark, and light web appearances", async () => {
   const source = await readFile(
     new URL("../apps/web/src/settings/SettingsPage.tsx", import.meta.url),
@@ -95,6 +119,7 @@ test("System is dark before the app bundle without a white theme flash", async (
 
   assert.ok(initializer >= 0);
   assert.ok(moduleEntry > initializer);
+  assert.match(source, /new URLSearchParams\(window.location.search\).get\("appearance"\)/);
   assert.match(source, /mode === "system" \? "dark" : mode/);
   assert.doesNotMatch(source, /prefers-color-scheme/);
   assert.doesNotMatch(source, /future-pitch/i);

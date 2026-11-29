@@ -37,5 +37,13 @@ export function saveWebAppearanceMode(mode: AppearanceMode): void {
 }
 
 export function initializeWebAppearance(): void {
+  const url = new URL(window.location.href);
+  const linkedMode = url.searchParams.get("appearance");
+  if (linkedMode === "dark" || linkedMode === "light") {
+    saveWebAppearanceMode(linkedMode);
+    url.searchParams.delete("appearance");
+    window.history.replaceState(window.history.state, "", url);
+    return;
+  }
   applyWebAppearanceMode(getWebAppearanceMode());
 }
